@@ -8,9 +8,10 @@ import { GoogleGenAI } from "@google/genai";
 // the defaults favour aliases that follow the current model, and each *_MODEL
 // may list several models, separated by commas, tried in that order.
 
-// Defaults checked on 2026-12-17
+// Defaults checked on 2026-12-17. The lite model goes first: it answers in a
+// few seconds, while the full one is often overloaded on the free tier.
 export const DEFAULT_MODELS = {
-  gemini: "gemini-flash-latest,gemini-flash-lite-latest",
+  gemini: "gemini-flash-lite-latest,gemini-flash-latest",
   groq: "openai/gpt-oss-120b",
   // OpenRouter's router picks whichever free model is available
   openrouter: "openrouter/free",
@@ -25,7 +26,7 @@ const modelList = (value: string | undefined, fallback: string) =>
 export class AIUnavailableError extends Error {}
 
 // Past this, a provider counts as down and the next one is tried
-const PROVIDER_TIMEOUT_MS = 20_000;
+const PROVIDER_TIMEOUT_MS = 15_000;
 
 type Provider = { name: string; run: (prompt: string) => Promise<string> };
 
@@ -92,10 +93,16 @@ export const extractJSON = (text: string): unknown => {
 // an unusable answer, which also moves on to the next provider.
 // A model that just failed to answer (overloaded, too slow, retired) is set
 // aside for a while: otherwise every request would wait for it again before
-// reaching one that works. An unusable answer does not count: the model is up.
+// reaching one that works. The pause doubles with each failure in a row, up to
+// an hour, and a success clears it. An unusable answer does not count.
 export const COOLDOWN_MS = 5 * 60_000;
+export const MAX_COOLDOWN_MS = 60 * 60_000;
 const resting = new Map<string, number>();
-export const resetProviderHealth = () => resting.clear();
+const failures = new Map<string, number>();
+export const resetProviderHealth = () => {
+  resting.clear();
+  failures.clear();
+};
 
 export const generateJSON = async <T>(
   prompt: string,
@@ -117,11 +124,15 @@ export const generateJSON = async <T>(
     try {
       text = await provider.run(prompt);
       resting.delete(provider.name);
+      failures.delete(provider.name);
     } catch (error: any) {
-      resting.set(provider.name, now() + COOLDOWN_MS);
+      const count = (failures.get(provider.name) ?? 0) + 1;
+      failures.set(provider.name, count);
+      const pause = Math.min(COOLDOWN_MS * 2 ** (count - 1), MAX_COOLDOWN_MS);
+      resting.set(provider.name, now() + pause);
       const status = error?.response?.status ?? error?.status;
       console.error(
-        `IA : ${provider.name} a échoué${status ? ` (${status})` : ""}, mis de côté 5 min`,
+        `IA : ${provider.name} a échoué${status ? ` (${status})` : ""}, mis de côté ${Math.round(pause / 60_000)} min`,
         error?.message || error,
       );
       continue;

@@ -19,6 +19,9 @@ import api from "../api/axios";
 import { toast } from "react-hot-toast";
 import { useTranslation } from "react-i18next";
 import { formatDateTime } from "../i18n/format";
+import { Link } from "react-router-dom";
+import { dayKey } from "../utils/calendar";
+import { STATUS_STYLES } from "../utils/postStatus";
 
 // Sent to the server as is; the labels come from the translations.
 const AIComposer = () => {
@@ -113,7 +116,8 @@ const AIComposer = () => {
     setScheduling(true);
 
     try {
-      await api.post("/api/posts", {
+      const { data: post } = await api.post("/api/posts", {
+        generationId: activeGeneration._id,
         content: activeGeneration.content,
         mediaUrl: activeGeneration.mediaUrl || undefined,
         mediaType: activeGeneration.mediaUrl ? activeGeneration.mediaType : undefined,
@@ -122,6 +126,9 @@ const AIComposer = () => {
         status: "scheduled",
       });
       toast.success(t("composer.scheduled"));
+      setGenerations((list) =>
+        list.map((gen) => (gen._id === activeGeneration._id ? { ...gen, post } : gen)),
+      );
       setActiveGeneration(null);
       setSelectedPlatforms([]);
       setScheduledDate("");
@@ -210,7 +217,12 @@ const AIComposer = () => {
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-          {generations.map((gen) => (
+          {generations.map((gen) => {
+            // Once scheduled, the card shows the post as it will be published
+            const post = gen.post;
+            const shown = post ?? gen;
+            const when = post && (post.status === "published" ? post.publishedAt : post.scheduledFor);
+            return (
             <div
               key={gen._id}
               className="group bg-white rounded-2xl border border-slate-100 p-5 hover:border-brand-200 transition-all relative overflow-hidden"
@@ -228,19 +240,35 @@ const AIComposer = () => {
                 </div>
 
                 <p className="text-sm text-slate-600 line-clamp-3 leading-relaxed flex-1">
-                  {gen.content}
+                  {shown.content}
                 </p>
 
-                {gen.mediaUrl && (
+                {shown.mediaUrl && shown.mediaType !== "video" && (
                   <div className="rounded-xl overflow-hidden border border-slate-50 bg-slate-50">
                     <img
-                      src={gen.mediaUrl}
+                      src={shown.mediaUrl}
                       alt={t("composer.generatedImage")}
                       className="w-full aspect-video object-cover opacity-90 group-hover:opacity-100 transition-opacity"
                     />
                   </div>
                 )}
 
+                {post ? (
+                  <div className="space-y-2 pt-2">
+                    <p className="flex flex-wrap items-center gap-2 text-xs text-slate-500">
+                      <span className={`px-2 py-0.5 rounded-full border ${STATUS_STYLES[post.status ?? ""] ?? ""}`}>
+                        {t(`calendar.status.${post.status}`, { defaultValue: post.status ?? "" })}
+                      </span>
+                      {when && <span className="tabular-nums">{formatDateTime(when)}</span>}
+                    </p>
+                    <Link
+                      to={`/calendar?date=${when ? dayKey(new Date(when)) : ""}&post=${post._id}`}
+                      className="block text-center bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs py-2.5 rounded-lg transition-colors"
+                    >
+                      {t("composer.seeInCalendar")}
+                    </Link>
+                  </div>
+                ) : (
                 <div className="flex items-center gap-2 pt-2">
                   <button
                     onClick={() => setActiveGeneration(gen)}
@@ -249,9 +277,11 @@ const AIComposer = () => {
                     {t("composer.schedule")}
                   </button>
                 </div>
+                )}
               </div>
             </div>
-          ))}
+            );
+          })}
 
           {generations.length === 0 && (
             <div className="col-span-full py-20 text-center space-y-2">

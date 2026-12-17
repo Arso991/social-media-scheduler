@@ -17,6 +17,8 @@ const CLIENT_STATUSES = ["draft", "scheduled"];
 // What can still change: not while publishing, not once published.
 const EDITABLE_STATUSES: ("draft" | "scheduled" | "failed")[] = ["draft", "scheduled", "failed"];
 
+const ALREADY_SCHEDULED = "Cette génération est déjà programmée";
+
 // Platforms arrive as an array (JSON body) or, from a FormData, as a
 // stringified JSON array or a comma-separated string.
 const parsePlatforms = (platforms: unknown) => {
@@ -112,15 +114,16 @@ Answer with JSON only: {"content": the post, "imagePrompt": a precise descriptio
 };
 
 // Get generations
-// GET /api/posts/generate
+// GET /api/posts/generations
 export const getGenerations = async (
   req: Request & { user?: any },
   res: Response,
 ): Promise<void> => {
   try {
-    const generations = await Generation.find({ user: req.user._id }).sort({
-      createdAt: -1,
-    });
+    // With the post made from each one: null if it was deleted since
+    const generations = await Generation.find({ user: req.user._id })
+      .sort({ createdAt: -1 })
+      .populate("post", "content status scheduledFor publishedAt mediaUrl mediaType");
     res.json(generations);
   } catch (error: any) {
     res.status(500).json({ message: error?.message || "Server error" });
@@ -159,11 +162,27 @@ export const schedulePost = async (
   res: Response,
 ): Promise<void> => {
   try {
-    const { content, platforms, scheduledFor, status } = req.body;
+    const { content, platforms, scheduledFor, status, generationId } = req.body;
     const parsedPlatforms = parsePlatforms(platforms);
     if (status !== undefined && !CLIENT_STATUSES.includes(status)) {
       res.status(400).json({ message: "Statut invalide" });
       return;
+    }
+
+    // Scheduled from an AI generation: one post per generation
+    let generation = null;
+    if (generationId) {
+      generation = isValidObjectId(String(generationId))
+        ? await Generation.findOne({ _id: String(generationId), user: req.user._id })
+        : null;
+      if (!generation) {
+        res.status(404).json({ message: "Génération introuvable" });
+        return;
+      }
+      if (generation.post && (await Post.exists({ _id: generation.post }))) {
+        res.status(409).json({ message: ALREADY_SCHEDULED });
+        return;
+      }
     }
 
     // An image already chosen (stock copy, AI image) must be one of ours: a
@@ -206,6 +225,19 @@ export const schedulePost = async (
       scheduledFor,
       status,
     });
+
+    if (generation) {
+      // Atomic: of two requests at once, only one links its post
+      const linked = await Generation.updateOne(
+        { _id: generation._id, post: generation.post ?? { $exists: false } },
+        { $set: { post: post._id } },
+      );
+      if (linked.modifiedCount === 0) {
+        await post.deleteOne();
+        res.status(409).json({ message: ALREADY_SCHEDULED });
+        return;
+      }
+    }
 
     res.status(201).json(post);
   } catch (error: any) {
@@ -300,6 +332,9 @@ export const deletePost = async (
         .json({ message: exists ? "Ce post est en cours de publication" : "Post introuvable" });
       return;
     }
+
+    // Its generation can be scheduled again
+    await Generation.updateMany({ post: post._id }, { $unset: { post: "" } });
 
     // Free the media unless an AI generation or another post still uses it
     const asset = assetFromUrl(post.mediaUrl);

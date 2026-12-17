@@ -11,6 +11,8 @@ const generationSchema = new mongoose.Schema(
     // Kept so the image picker can suggest an AI image or stock photos later
     imagePrompt: { type: String },
     imageKeywords: { type: String },
+    // The post scheduled from it, so it is not scheduled twice
+    post: { type: mongoose.Schema.Types.ObjectId, ref: "Post" },
   },
   { timestamps: true },
 );

@@ -27,7 +27,6 @@ const PostEditModal = ({ post, onClose, onSaved, onDeleted }: PostEditModalProps
   const [platforms, setPlatforms] = useState<string[]>(post.platforms ?? []);
   const [date, setDate] = useState(dayKey(when));
   const [time, setTime] = useState(timeKey(when));
-  const [asDraft, setAsDraft] = useState(post.status === "draft");
   const [media, setMedia] = useState({ mediaUrl: post.mediaUrl || null, mediaType: post.mediaType ?? null });
   const [saving, setSaving] = useState(false);
   const confirm = useConfirm();
@@ -35,14 +34,14 @@ const PostEditModal = ({ post, onClose, onSaved, onDeleted }: PostEditModalProps
   const togglePlatform = (id: string) =>
     setPlatforms((prev) => (prev.includes(id) ? prev.filter((p) => p !== id) : [...prev, id]));
 
-  const handleSave = async (e: React.FormEvent) => {
-    e.preventDefault();
+  // A draft is never published; anything else saved goes (back) in the queue
+  const save = async (status: "draft" | "scheduled", savedMessage = t("calendar.edit.saved")) => {
     if (platforms.length === 0) {
       toast.error(t("scheduler.errors.selectPlatform"));
       return;
     }
     const scheduledFor = new Date(`${date}T${time}`);
-    if (!asDraft && isPast(scheduledFor)) {
+    if (status === "scheduled" && isPast(scheduledFor)) {
       toast.error(t("calendar.errors.past"));
       return;
     }
@@ -53,16 +52,30 @@ const PostEditModal = ({ post, onClose, onSaved, onDeleted }: PostEditModalProps
         content,
         platforms,
         scheduledFor: scheduledFor.toISOString(),
-        status: asDraft ? "draft" : "scheduled",
+        status,
         ...(mediaChanged && { mediaUrl: media.mediaUrl }),
       });
-      toast.success(t("calendar.edit.saved"));
+      toast.success(savedMessage);
       onSaved(data);
     } catch (error) {
       toast.error(apiErrorMessage(error, t("common.unexpectedError")));
     } finally {
       setSaving(false);
     }
+  };
+
+  const handleSave = (e: React.FormEvent) => {
+    e.preventDefault();
+    save("scheduled");
+  };
+
+  const handleUnschedule = async () => {
+    const ok = await confirm({
+      title: t("calendar.edit.unscheduleConfirm.title"),
+      message: t("calendar.edit.unscheduleConfirm.message"),
+      confirmLabel: t("calendar.edit.unschedule"),
+    });
+    if (ok) save("draft", t("calendar.edit.unscheduled"));
   };
 
   const handleDelete = async () => {
@@ -214,16 +227,6 @@ const PostEditModal = ({ post, onClose, onSaved, onDeleted }: PostEditModalProps
                   />
                 </div>
               </div>
-
-              <label className="flex items-center gap-2 text-slate-600">
-                <input
-                  type="checkbox"
-                  checked={asDraft}
-                  onChange={(e) => setAsDraft(e.target.checked)}
-                  className="accent-brand-500"
-                />
-                {t("calendar.edit.keepAsDraft")}
-              </label>
             </>
           )}
 
@@ -242,13 +245,27 @@ const PostEditModal = ({ post, onClose, onSaved, onDeleted }: PostEditModalProps
               <span />
             )}
             {editable && (
-              <button
-                type="submit"
-                disabled={saving}
-                className="px-4 py-2 rounded-full text-white bg-brand-600 hover:bg-brand-600 disabled:opacity-60"
-              >
-                {saving ? t("calendar.edit.saving") : t("calendar.edit.save")}
-              </button>
+              <div className="flex flex-wrap items-center justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={post.status === "draft" ? () => save("draft") : handleUnschedule}
+                  disabled={saving}
+                  className="px-4 py-2 rounded-full text-slate-700 border border-slate-200 hover:bg-slate-50 disabled:opacity-60"
+                >
+                  {post.status === "draft" ? t("calendar.edit.saveDraft") : t("calendar.edit.unschedule")}
+                </button>
+                <button
+                  type="submit"
+                  disabled={saving}
+                  className="px-4 py-2 rounded-full text-white bg-brand-600 hover:bg-brand-700 disabled:opacity-60"
+                >
+                  {saving
+                    ? t("calendar.edit.saving")
+                    : post.status === "draft"
+                      ? t("calendar.edit.schedule")
+                      : t("calendar.edit.save")}
+                </button>
+              </div>
             )}
           </div>
         </div>

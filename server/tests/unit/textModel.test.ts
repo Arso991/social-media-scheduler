@@ -4,6 +4,7 @@ import {
   cleanTone,
   configuredProviders,
   COOLDOWN_MS,
+  MAX_COOLDOWN_MS,
   extractJSON,
   generateJSON,
   resetProviderHealth,
@@ -32,6 +33,34 @@ describe("generateJSON", () => {
     clock += COOLDOWN_MS + 1;
     await generateJSON("p", accept, [slow, fast], now);
     expect(slow.run).toHaveBeenCalledTimes(2);
+  });
+
+  it("sets a model that keeps failing aside for longer and longer, up to an hour", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    let clock = 0;
+    const now = () => clock;
+    let up = false;
+    const flaky = provider("flaky", async () => (up ? '{"content": "ok"}' : Promise.reject(new Error("504"))));
+    const fast = provider("fast", async () => '{"content": "ok"}');
+    // Each failure doubles the pause: 5, 10, 20, 40, then 60 min at most
+    for (const pause of [5, 10, 20, 40, 60, 60]) {
+      await generateJSON("p", accept, [flaky, fast], now);
+      const calls = flaky.run.mock.calls.length;
+      clock += pause * 60_000 - 1;
+      await generateJSON("p", accept, [flaky, fast], now);
+      expect(flaky.run.mock.calls.length).toBe(calls);
+      clock += 1;
+    }
+    expect(MAX_COOLDOWN_MS).toBe(60 * 60_000);
+    // A success clears the record: the next failure pauses 5 min again
+    up = true;
+    await generateJSON("p", accept, [flaky, fast], now);
+    up = false;
+    await generateJSON("p", accept, [flaky, fast], now);
+    const calls = flaky.run.mock.calls.length;
+    clock += COOLDOWN_MS;
+    await generateJSON("p", accept, [flaky, fast], now);
+    expect(flaky.run.mock.calls.length).toBe(calls + 1);
   });
 
   it("still tries a model set aside when every other one fails", async () => {
@@ -88,8 +117,8 @@ describe("generateJSON", () => {
 describe("configuredProviders", () => {
   it("follows the order Gemini, Groq, OpenRouter, skipping missing keys", () => {
     expect(configuredProviders({ OPENROUTER_API_KEY: "o", GEMINI_API_KEY: "g" }).map((p) => p.name)).toEqual([
-      "gemini (gemini-flash-latest)",
       "gemini (gemini-flash-lite-latest)",
+      "gemini (gemini-flash-latest)",
       "openrouter (openrouter/free)",
     ]);
     expect(configuredProviders({})).toEqual([]);

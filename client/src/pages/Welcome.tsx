@@ -50,6 +50,7 @@ const Welcome = () => {
   // Step 3
   const [prompt, setPrompt] = useState(() => t("welcome.post.defaultPrompt"));
   const [content, setContent] = useState("");
+  const [generationId, setGenerationId] = useState<string | null>(null);
   const [suggestions, setSuggestions] = useState({ query: "", prompt: "" });
   const [media, setMedia] = useState<PickedImage | null>(null);
   const [platforms, setPlatforms] = useState<string[] | null>(null);
@@ -128,6 +129,7 @@ const Welcome = () => {
         generateImage: false,
       });
       setContent(data.content);
+      setGenerationId(data._id ?? null);
       setSuggestions({ query: data.imageKeywords ?? "", prompt: data.imagePrompt ?? "" });
     } catch (error) {
       toast.error(apiErrorMessage(error, t("common.unexpectedError")));
@@ -145,6 +147,7 @@ const Welcome = () => {
     setBusy(status);
     try {
       await api.post("/api/posts", {
+        generationId: generationId ?? undefined,
         content,
         platforms: chosen,
         scheduledFor: slot.toISOString(),

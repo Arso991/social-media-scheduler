@@ -198,7 +198,6 @@
       "failedBecause": "La publication a échoué : {{error}}. Modifiez la date pour réessayer.",
       "publishedAt": "Publié le {{date}}",
       "publishingNow": "Publication en cours…",
-      "keepAsDraft": "Garder en brouillon (ne sera pas publié)",
       "save": "Enregistrer",
       "saving": "Enregistrement…",
       "saved": "Post mis à jour",
@@ -208,6 +207,14 @@
       "deleteConfirm": {
         "title": "Supprimer ce post ?",
         "message": "Cette action est irréversible."
+      },
+      "schedule": "Programmer",
+      "saveDraft": "Enregistrer le brouillon",
+      "unschedule": "Déprogrammer",
+      "unscheduled": "Post déprogrammé : il reste en brouillon",
+      "unscheduleConfirm": {
+        "title": "Déprogrammer ce post ?",
+        "message": "Il ne sera pas publié. Il reste dans le calendrier en brouillon et vous pourrez le reprogrammer quand vous voudrez."
       }
     }
   },
@@ -303,7 +310,8 @@
       "emptyTone": "Décrivez le ton souhaité, ou choisissez-en un"
     },
     "generated": "Contenu généré !",
-    "scheduled": "Post IA programmé !"
+    "scheduled": "Post IA programmé !",
+    "seeInCalendar": "Voir dans le calendrier"
   },
   "home": {
     "nav": {
