@@ -6,6 +6,9 @@ import {
 } from "lucide-react";
 import { PLATFORMS } from "../assets/assets";
 import type { Account } from "../types/types";
+import { useTranslation } from "react-i18next";
+import { useConfirm } from "../context/ConfirmContext";
+import { APP_NAME } from "../config/brand";
 
 interface AccountListProps {
   accounts: Account[];
@@ -13,12 +16,16 @@ interface AccountListProps {
 }
 
 const AccountList = ({ accounts, onDisconnect }: AccountListProps) => {
-  const handleDisconnect = async (accountId: string) => {
-    const confirm = window.confirm(
-      "Are you sure you want to disconnect this account ?",
-    );
-    if (!confirm) return;
-    await onDisconnect(accountId);
+  const { t } = useTranslation();
+  const confirm = useConfirm();
+  const handleDisconnect = async (account: Account) => {
+    const ok = await confirm({
+      title: t("accounts.disconnectConfirm.title", { handle: account.handle }),
+      message: t("accounts.disconnectConfirm.message", { appName: APP_NAME }),
+      confirmLabel: t("accounts.disconnectConfirm.confirm"),
+      tone: "danger",
+    });
+    if (ok) await onDisconnect(account._id);
   };
 
   if (accounts.length === 0) {
@@ -30,10 +37,9 @@ const AccountList = ({ accounts, onDisconnect }: AccountListProps) => {
         <div className="size-14 bg-slate-50 rounded-2xl flex justify-center items-center mb-4 border border-slate-100">
           <PlusIcon className="size-6 text-slate-500 opacity-50" />
         </div>
-        <p className="text-slate-700 text-lg">No accounts connected</p>
+        <p className="text-slate-700 text-lg">{t("accounts.empty")}</p>
         <p className="text-sm text-slate-400 mt-1 max-w-xs text-center">
-          Connect your first social platform to start scheduling and automating
-          your content.
+          {t("accounts.emptyHint")}
         </p>
       </div>
     );
@@ -64,19 +70,24 @@ const AccountList = ({ accounts, onDisconnect }: AccountListProps) => {
               {account.status === "connected" ? (
                 <>
                   <CheckCircleIcon className="size-4 text-emerald-500" />
-                  <span className="text-xs text-emerald-600">Connected</span>
+                  <span className="text-xs text-emerald-600">
+                    {t("accounts.status.connected")}
+                  </span>
                 </>
               ) : (
                 <>
                   <AlertCircleIcon className="size-4 text-amber-500" />
-                  <span className="text-xs text-amber-600">Connected</span>
+                  <span className="text-xs text-amber-600">
+                    {t("accounts.status.disconnected")}
+                  </span>
                 </>
               )}
             </div>
 
             <button
-              onClick={() => handleDisconnect(account._id)}
-              title="Disconnect account"
+              onClick={() => handleDisconnect(account)}
+              title={t("accounts.disconnect")}
+              aria-label={t("accounts.disconnect")}
               className="ml-2 p-1.5 rounded-lg text-slate-300 group-hover:text-red-500 transition-all"
             >
               <UnplugIcon className="size-4" />

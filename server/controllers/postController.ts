@@ -1,151 +1,112 @@
 import { Request, Response } from "express";
-import { GoogleGenAI } from "@google/genai";
-import axios from "axios";
 import { cloudinary } from "../config/cloudinary.js";
 import { Generation } from "../models/Generation.js";
+import { isValidObjectId } from "mongoose";
 import { Post } from "../models/Post.js";
+import { assetFromUrl } from "../utils/cloudinaryAssets.js";
+import { AIUnavailableError, cleanTone, generateJSON } from "../services/ai/textModel.js";
+import { generateAIImage, isAIImageConfigured } from "../services/images/cloudflare.js";
+import { AI_FOLDER, storeBuffer } from "../services/images/storage.js";
+import { QuotaExceededError, withQuota } from "../services/aiQuota.js";
+import { businessContext } from "../services/ai/businessContext.js";
+import { toEnglishImagePrompt } from "../services/ai/imagePrompt.js";
 
-// Helper to poll Leonardo.ai
-const pollLeonardoJob = async (
-  generationId: string,
-  apiKey: string,
-): Promise<string> => {
-  const maxRetries = 20;
-  const delay = 5000;
+// A client may only create or move posts between these two; the scheduler
+// owns every other status.
+const CLIENT_STATUSES = ["draft", "scheduled"];
+// What can still change: not while publishing, not once published.
+const EDITABLE_STATUSES: ("draft" | "scheduled" | "failed")[] = ["draft", "scheduled", "failed"];
 
-  for (let i: number = 0; i < maxRetries; i++) {
-    try {
-      const response = await axios.get(
-        `https://cloud.leonardo.ai/api/rest/v2/generations/${generationId}`,
-        {
-          headers: {
-            Accept: "application/json",
-            Authorization: `Bearer ${apiKey}`,
-          },
-        },
-      );
-
-      const generation = response.data.generations_by_pk;
-      if (generation.status === "COMPLETE") {
-        if (
-          generation.generated_images &&
-          generation.generated_images.length > 0
-        ) {
-          return generation.generated_images[0].url;
-        }
-
-        throw new Error("Generation complete but no images found.");
-      }
-
-      if (generation.status === "FAILED") {
-        throw new Error("Leonardo.ai generation failed.");
-      }
-    } catch (err: any) {
-      console.error("Polling error: ", err?.response?.data || err?.message);
-    }
-
-    await new Promise((resolve) => setTimeout(resolve, delay));
+// Platforms arrive as an array (JSON body) or, from a FormData, as a
+// stringified JSON array or a comma-separated string.
+const parsePlatforms = (platforms: unknown) => {
+  if (typeof platforms !== "string") return platforms;
+  try {
+    return JSON.parse(platforms);
+  } catch {
+    return platforms.split(",");
   }
-
-  throw new Error("Leonardo.ai generation timed out.");
 };
 
-// Generate post
-// POST /api/posts/generate
+// Generate a post, and optionally an AI image to go with it
+// POST /api/posts/generate  { prompt, tone?, generateImage? }
 export const generatePost = async (
   req: Request & { user?: any },
   res: Response,
 ): Promise<void> => {
   try {
-    const { prompt, tone, generateImage } = req.body;
-
-    const apiKey = process.env.GEMINI_API_KEY;
-    if (!apiKey) {
-      res.status(400).json({
-        message:
-          "Gemini API Key is missing. Please add it in your server/.env file.",
-      });
+    const { prompt, generateImage } = req.body ?? {};
+    if (typeof prompt !== "string" || !prompt.trim()) {
+      res.status(400).json({ message: "Décrivez le post à rédiger" });
+      return;
     }
-    const ai = new GoogleGenAI({ apiKey });
-    // Generate text
-    const textResponse = await ai.models.generateContent({
-      model: "gemini-2.5-flash",
-      contents: `Generate a social media post based on this prompt: "${prompt}".
-      Tone: ${tone}.
-      Include relevant hashtags.
-      Format the response as JSON with "content" and "imagePrompt" fields.
-      The "imagePrompt" should be a highly descriptive prompt for an image generator that complements the post.`,
-    });
+    const tone = cleanTone(req.body?.tone);
 
-    let content = "";
-    let imagePrompt = "";
+    const draft = await withQuota(req.user._id, "text", () => generateJSON(
+      `Write a social media post based on this request: """${prompt.trim().slice(0, 2000)}""".
+Tone: ${tone}.
+${businessContext(req.user.business)}
+Include 2 to 4 relevant hashtags.
+Write the post in French, unless the request explicitly asks for another language.
+Answer with JSON only: {"content": the post, "imagePrompt": a precise description in French, 1 or 2 sentences, of a photo that would go with the post (subject, place, colours, mood; no text in the image), "imageKeywords": 2 or 3 simple French keywords to search a stock photo for this post}`,
+      (raw: any) => {
+        const content = typeof raw?.content === "string" ? raw.content.trim() : "";
+        if (!content) throw new Error("empty post");
+        return {
+          content,
+          imagePrompt: typeof raw.imagePrompt === "string" ? raw.imagePrompt : prompt,
+          imageKeywords: Array.isArray(raw.imageKeywords)
+            ? raw.imageKeywords.filter((k: unknown) => typeof k === "string").join(" ")
+            : typeof raw.imageKeywords === "string"
+              ? raw.imageKeywords
+              : "",
+        };
+      },
+    ));
 
-    try {
-      const rawText = textResponse.text || "";
-      const jsonMatch = rawText.match(/\{[\s\S]*\}/);
-      const data = jsonMatch
-        ? JSON.parse(jsonMatch[0])
-        : { content: rawText, imagePrompt: prompt };
-    } catch (e) {
-      content = textResponse.text || "";
-    }
-
-    let mediaUrl = "";
+    // The image is a bonus: without it, the user can still pick a free photo.
+    let mediaUrl: string | undefined;
+    let imageError: string | undefined;
     if (generateImage) {
-      try {
-        const leonardoKey = process.env.LEONARDO_API_KEY;
-        if (leonardoKey) {
-          // Use leonardo.ai for image generation
-          const leoResponse = await axios.post(
-            "https://cloud.leonardo.ai/api/rest/v2/generations",
-            {
-              public: false,
-              model: "gpt-image-1.5",
-              parameters: {
-                quality: "LOW",
-                prompt: imagePrompt,
-                quantity: 1,
-                width: 1024,
-                height: 1024,
-                seed: 4294967295,
-                prompt_enhance: "OFF",
-              },
-            },
-            {
-              headers: {
-                Accept: "application/json",
-                Authorization: `Bearer ${leonardoKey}`,
-                "Content-Type": "application/json",
-              },
-            },
+      if (!isAIImageConfigured()) {
+        imageError = "La création d'images par IA n'est pas configurée : choisissez une photo libre.";
+      } else {
+        try {
+          mediaUrl = await withQuota(req.user._id, "image", async () =>
+            storeBuffer(await generateAIImage(await toEnglishImagePrompt(draft.imagePrompt)), AI_FOLDER),
           );
-
-          const generationId = leoResponse.data.generate.generationId;
-          const tempUrl = await pollLeonardoJob(generationId, leonardoKey);
-
-          //Upload to cloudinary for persistence
-          const uploadResult = await cloudinary.uploader.upload(tempUrl, {
-            folder: "ai-generations",
-          });
-          mediaUrl = uploadResult.secure_url;
+        } catch (error: any) {
+          if (error instanceof QuotaExceededError) {
+            imageError = error.message;
+          } else {
+            console.error("Image IA : échec", error?.response?.status, error?.message);
+            imageError = "L'image n'a pas pu être créée (quota du jour atteint ?) : choisissez une photo libre.";
+          }
         }
-      } catch (err: any) {
-        console.error("Image generation failed: ", err);
       }
     }
 
-    // Save generation to DB
     const generation = await Generation.create({
       user: req.user._id,
       prompt,
-      content,
+      content: draft.content,
       mediaUrl,
       mediaType: mediaUrl ? "image" : undefined,
       tone,
+      imagePrompt: draft.imagePrompt,
+      imageKeywords: draft.imageKeywords,
     });
 
-    res.json(generation);
+    res.json({ ...generation.toJSON(), imageError });
   } catch (error: any) {
+    if (error instanceof QuotaExceededError) {
+      res.status(429).json({ message: error.message });
+      return;
+    }
+    if (error instanceof AIUnavailableError) {
+      res.status(503).json({ message: error.message });
+      return;
+    }
     res.status(500).json({ message: error?.message || "Server error" });
   }
 };
@@ -173,7 +134,18 @@ export const getPosts = async (
   res: Response,
 ): Promise<void> => {
   try {
-    const posts = await Post.find({ user: req.user._id });
+    // Optional window, e.g. the month shown by the calendar
+    const filter: Record<string, unknown> = { user: req.user._id };
+    const from = req.query.from ? new Date(String(req.query.from)) : null;
+    const to = req.query.to ? new Date(String(req.query.to)) : null;
+    if ((from && isNaN(from.getTime())) || (to && isNaN(to.getTime()))) {
+      res.status(400).json({ message: "Période invalide" });
+      return;
+    }
+    if (from || to) {
+      filter.scheduledFor = { ...(from && { $gte: from }), ...(to && { $lt: to }) };
+    }
+    const posts = await Post.find(filter).sort({ scheduledFor: 1 });
     res.json(posts);
   } catch (error: any) {
     res.status(500).json({ message: error?.message || "Server error" });
@@ -188,18 +160,26 @@ export const schedulePost = async (
 ): Promise<void> => {
   try {
     const { content, platforms, scheduledFor, status } = req.body;
-    //Parse platforms if it comes as stringified array from FormData
-    let parsedPlatforms = platforms;
-    if (typeof platforms === "string") {
-      try {
-        parsedPlatforms = JSON.parse(platforms);
-      } catch (e) {
-        parsedPlatforms = platforms.split(",");
-      }
+    const parsedPlatforms = parsePlatforms(platforms);
+    if (status !== undefined && !CLIENT_STATUSES.includes(status)) {
+      res.status(400).json({ message: "Statut invalide" });
+      return;
     }
 
-    let mediaUrl: string | undefined = req.body.mediaUrl;
-    let mediaType: "image" | "video" | undefined = req.body.mediaType;
+    // An image already chosen (stock copy, AI image) must be one of ours: a
+    // link to anywhere else would be published as is. Its type comes from its
+    // own address, not from what the client says.
+    let mediaUrl: string | undefined;
+    let mediaType: "image" | "video" | undefined;
+    if (!req.file && req.body.mediaUrl) {
+      const asset = assetFromUrl(req.body.mediaUrl);
+      if (!asset) {
+        res.status(400).json({ message: "Image invalide" });
+        return;
+      }
+      mediaUrl = req.body.mediaUrl;
+      mediaType = asset.resourceType === "video" ? "video" : "image";
+    }
 
     if (req.file) {
       const result = await new Promise<any>((resolve, reject) => {
@@ -226,6 +206,115 @@ export const schedulePost = async (
       scheduledFor,
       status,
     });
+
+    res.status(201).json(post);
+  } catch (error: any) {
+    // Invalid input (unknown platform, missing field…) is the client's error.
+    const status = error?.name === "ValidationError" ? 400 : 500;
+    res.status(status).json({ message: error?.message || "Server error" });
+  }
+};
+
+// Edit a post that has not been published yet
+// PATCH /api/posts/:id  { content?, platforms?, scheduledFor?, status? }
+export const updatePost = async (
+  req: Request & { user?: any },
+  res: Response,
+): Promise<void> => {
+  try {
+    if (!isValidObjectId(String(req.params.id))) {
+      res.status(404).json({ message: "Post introuvable" });
+      return;
+    }
+    const { content, platforms, scheduledFor, status, mediaUrl } = req.body ?? {};
+    if (status !== undefined && !CLIENT_STATUSES.includes(status)) {
+      res.status(400).json({ message: "Statut invalide" });
+      return;
+    }
+    // Only media stored by us (uploads, stock copies, AI images), or null to remove it
+    if (mediaUrl !== undefined && mediaUrl !== null && !assetFromUrl(mediaUrl)) {
+      res.status(400).json({ message: "Image invalide" });
+      return;
+    }
+
+    const existing = await Post.findOne({ _id: String(req.params.id), user: req.user._id });
+    if (!existing) {
+      res.status(404).json({ message: "Post introuvable" });
+      return;
+    }
+
+    const changes: Record<string, unknown> = {};
+    if (content !== undefined) changes.content = content;
+    if (platforms !== undefined) changes.platforms = parsePlatforms(platforms);
+    if (scheduledFor !== undefined) changes.scheduledFor = scheduledFor;
+    const unset: Record<string, ""> = { error: "" };
+    if (mediaUrl) {
+      changes.mediaUrl = mediaUrl;
+      changes.mediaType = assetFromUrl(mediaUrl)!.resourceType === "video" ? "video" : "image";
+    } else if (mediaUrl === null) {
+      unset.mediaUrl = "";
+      unset.mediaType = "";
+    }
+    // Editing a failed post puts it back in the queue unless told otherwise
+    changes.status = status ?? (existing.status === "failed" ? "scheduled" : existing.status);
+
+    // Atomic with the scheduler: if it claimed the post meanwhile, nothing changes.
+    const post = await Post.findOneAndUpdate(
+      { _id: existing._id, status: { $in: EDITABLE_STATUSES } },
+      { $set: changes, $unset: unset },
+      { returnDocument: "after", runValidators: true },
+    );
+    if (!post) {
+      res.status(409).json({
+        message: "Ce post est en cours de publication ou déjà publié : il ne peut plus être modifié",
+      });
+      return;
+    }
+    res.json(post);
+  } catch (error: any) {
+    const status = ["ValidationError", "CastError"].includes(error?.name) ? 400 : 500;
+    res.status(status).json({ message: error?.message || "Server error" });
+  }
+};
+
+// Delete a post (a published one only leaves the history: it stays online)
+// DELETE /api/posts/:id
+export const deletePost = async (
+  req: Request & { user?: any },
+  res: Response,
+): Promise<void> => {
+  try {
+    if (!isValidObjectId(String(req.params.id))) {
+      res.status(404).json({ message: "Post introuvable" });
+      return;
+    }
+    const post = await Post.findOneAndDelete({
+      _id: String(req.params.id),
+      user: req.user._id,
+      status: { $ne: "publishing" },
+    });
+    if (!post) {
+      const exists = await Post.exists({ _id: String(req.params.id), user: req.user._id });
+      res
+        .status(exists ? 409 : 404)
+        .json({ message: exists ? "Ce post est en cours de publication" : "Post introuvable" });
+      return;
+    }
+
+    // Free the media unless an AI generation or another post still uses it
+    const asset = assetFromUrl(post.mediaUrl);
+    if (asset) {
+      const [otherPost, generation] = await Promise.all([
+        Post.exists({ mediaUrl: post.mediaUrl }),
+        Generation.exists({ mediaUrl: post.mediaUrl }),
+      ]);
+      if (!otherPost && !generation) {
+        cloudinary.uploader
+          .destroy(asset.publicId, { resource_type: asset.resourceType })
+          .catch((error: any) => console.error("Cloudinary : échec de suppression", error?.message));
+      }
+    }
+    res.status(204).end();
   } catch (error: any) {
     res.status(500).json({ message: error?.message || "Server error" });
   }

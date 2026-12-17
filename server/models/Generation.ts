@@ -8,6 +8,9 @@ const generationSchema = new mongoose.Schema(
     mediaUrl: { type: String },
     mediaType: { type: String, enum: ["image", "video"] },
     tone: { type: String },
+    // Kept so the image picker can suggest an AI image or stock photos later
+    imagePrompt: { type: String },
+    imageKeywords: { type: String },
   },
   { timestamps: true },
 );

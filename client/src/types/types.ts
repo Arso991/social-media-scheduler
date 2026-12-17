@@ -6,6 +6,7 @@ export type Account = {
 };
 
 export type Activity = {
+  actionType: "POST_PUBLISHED" | "POST_FAILED" | "AI_REPLY" | string;
   description: string;
   createdAt: string;
 };
@@ -22,5 +23,33 @@ export type Post = {
   createdAt: Date | string;
   updatedAt: Date | string;
   content: string;
-  status?: "scheduled" | "published" | string | null;
+  status?: "draft" | "scheduled" | "publishing" | "published" | "failed" | string | null;
+  publishedAt?: Date | string;
+  error?: string;
+  campaign?: string;
+  // AI generations: suggestions for the image picker, and why the image failed
+  imagePrompt?: string;
+  imageKeywords?: string;
+  imageError?: string;
+  campaignPhase?: "teasing" | "value" | "proof" | "cta" | string;
+};
+
+export type Campaign = {
+  _id: string;
+  title: string;
+  topic: string;
+  tone?: string;
+  platforms: string[];
+  startDate: string;
+  endDate: string;
+  createdAt: string;
+  // Number of posts at each status (list only)
+  counts?: Record<string, number>;
+};
+
+// Today's AI quota, from GET /api/usage
+export type AIUsage = {
+  resetsAt: string;
+  text: { used: number; limit: number };
+  image: { used: number; limit: number };
 };

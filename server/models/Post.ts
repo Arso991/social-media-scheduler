@@ -7,24 +7,47 @@ const postSchema = new mongoose.Schema(
     mediaUrl: { type: String },
     mediaType: { type: String, enum: ["image", "video"] },
     platforms: {
-      type: String,
-      enum: [
-        "twitter",
-        "linkedin",
-        "facebook",
-        "instagram",
-        "facebook_page",
-        "linkedin_page",
-        "instagram_business",
+      type: [
+        {
+          type: String,
+          enum: [
+            "twitter",
+            "linkedin",
+            "facebook",
+            "instagram",
+            "facebook_page",
+            "linkedin_page",
+            "instagram_business",
+          ],
+        },
       ],
       required: true,
+      validate: {
+        validator: (v: string[]) => Array.isArray(v) && v.length > 0,
+        message: "At least one platform is required",
+      },
     },
     scheduledFor: { type: Date, required: true },
     status: {
       type: String,
-      enum: ["draft", "scheduled", "published", "failed"],
+      enum: ["draft", "scheduled", "publishing", "published", "failed"],
       default: "scheduled",
     },
+    publishingStartedAt: { type: Date },
+    publishedAt: { type: Date },
+    zernioPostId: { type: String },
+    // Posts published through a network's own API (one per direct account)
+    externalPosts: [
+      {
+        platform: { type: String },
+        account: { type: mongoose.Schema.Types.ObjectId, ref: "Account" },
+        postId: { type: String },
+      },
+    ],
+    error: { type: String },
+    // Set when the post was written as part of a themed campaign
+    campaign: { type: mongoose.Schema.Types.ObjectId, ref: "Campaign" },
+    campaignPhase: { type: String },
   },
   { timestamps: true },
 );

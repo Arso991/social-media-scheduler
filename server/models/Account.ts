@@ -17,11 +17,16 @@ const accountSchema = new mongoose.Schema(
       required: true,
     },
     handle: { type: String, required: true },
+    // "direct" = published through the network's own API, "zernio" = through Zernio
+    provider: { type: String, enum: ["zernio", "direct"], default: "zernio" },
+    // The account's id on the network (LinkedIn member id), for direct accounts
+    providerAccountId: { type: String },
     zernioAccountId: { type: String },
-    accessToken: { type: String },
-    refreshToken: { type: String },
+    // Encrypted (utils/tokenCrypto.ts) and never sent to the client
+    accessToken: { type: String, select: false },
+    refreshToken: { type: String, select: false },
     tokenExpiresAt: { type: Date },
-    staus: {
+    status: {
       type: String,
       enum: ["connected", "disconnected"],
       default: "connected",

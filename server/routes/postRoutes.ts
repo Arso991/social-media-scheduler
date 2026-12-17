@@ -4,6 +4,8 @@ import {
   getGenerations,
   getPosts,
   schedulePost,
+  updatePost,
+  deletePost,
 } from "../controllers/postController.js";
 import { upload } from "../config/multer.js";
 
@@ -13,5 +15,7 @@ postRouter.get("/", getPosts);
 postRouter.get("/generations", getGenerations);
 postRouter.post("/", upload.single("media"), schedulePost);
 postRouter.post("/generate", generatePost);
+postRouter.patch("/:id", updatePost);
+postRouter.delete("/:id", deletePost);
 
 export default postRouter;

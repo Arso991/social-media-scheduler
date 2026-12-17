@@ -48,7 +48,7 @@ export const disconnectAccount = async (
       user: req.user._id,
     });
     if (!account) {
-      res.status(404).json({ message: "Account not found" });
+      res.status(404).json({ message: "Compte introuvable" });
       return;
     }
 
@@ -66,7 +66,7 @@ export const disconnectAccount = async (
     }
 
     await account.deleteOne();
-    res.json({ message: "Account disconnected succesfully" });
+    res.json({ message: "Compte déconnecté" });
   } catch (error: any) {
     res.status(500).json({ message: error?.message || "Server error" });
   }

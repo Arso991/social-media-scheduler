@@ -1,72 +1,105 @@
-import { CalendarDaysIcon, Wand2Icon, Share2Icon, ZapIcon, BarChart3Icon, HashIcon } from "lucide-react";
+import { CalendarDaysIcon, CheckIcon, Clock3Icon, Wand2Icon, Share2Icon, ZapIcon, BarChart3Icon, HashIcon } from "lucide-react";
+import { PLATFORMS } from "../../assets/assets";
+import type { CSSProperties } from "react";
+import { useTranslation } from "react-i18next";
+import { useReveal } from "../../hooks/useReveal";
+import { APP_NAME } from "../../config/brand";
 
+// "publishing" is the promise of the product: it gets the big card
 const features = [
-    {
-        icon: CalendarDaysIcon,
-        title: "Smart Scheduling",
-        description: "Queue posts across all platforms with a single click. Set it once and let us handle the rest.",
-        color: "bg-red-50 text-red-500",
-    },
-    {
-        icon: Wand2Icon,
-        title: "AI Content Generator",
-        description: "Generate on-brand captions and stunning images with our built-in AI. Never stare at a blank page again.",
-        color: "bg-red-50 text-red-500",
-    },
-
-    {
-        icon: BarChart3Icon,
-        title: "Activity Dashboard",
-        description: "Get a bird's eye view of all published posts, scheduled content, and engagement activity in one place.",
-        color: "bg-red-50 text-red-500",
-    },
-    {
-        icon: Share2Icon,
-        title: "Multi-Platform",
-        description: "Connect Twitter, LinkedIn, Facebook, and Instagram. Post everywhere from one unified workspace.",
-        color: "bg-red-50 text-red-500",
-    },
-    {
-        icon: ZapIcon,
-        title: "Instant Publishing",
-        description: "Need to go live now? Publish immediately or schedule for peak engagement times with full timezone support.",
-        color: "bg-red-50 text-red-500",
-    },
-    {
-        icon: HashIcon,
-        title: "Hashtag Suggestions",
-        description: "Get AI-powered hashtag suggestions to reach a wider audience.",
-        color: "bg-red-50 text-red-500",
-    },
+    { icon: ZapIcon, key: "publishing" },
+    { icon: Wand2Icon, key: "ai" },
+    { icon: CalendarDaysIcon, key: "scheduling" },
+    { icon: Share2Icon, key: "multiPlatform" },
+    { icon: BarChart3Icon, key: "dashboard" },
+    { icon: HashIcon, key: "hashtags" },
 ];
 
-export default function Features() {
+// The big card's picture: a week where posts go out on their own.
+// Day names come from the browser in the page's language.
+const week = [
+    { day: 0, time: "09:00", platform: "linkedin", done: true },
+    { day: 1, time: "12:30", platform: "facebook", done: true },
+    { day: 3, time: "18:00", platform: "instagram", done: false },
+    { day: 5, time: "10:00", platform: "facebook", done: false },
+];
+
+const WeekPicture = () => {
+    const { i18n } = useTranslation();
+    // A Monday, to get the week's day names in order
+    const names = Array.from({ length: 7 }, (_, i) =>
+        new Date(2026, 0, 5 + i).toLocaleDateString(i18n.language, { weekday: "short" }).replace(".", ""),
+    );
     return (
-        <section id="features" className="py-24 bg-slate-50">
+        <div aria-hidden className="mt-8 grid grid-cols-7 gap-1.5 sm:gap-2">
+            {names.map((name, i) => {
+                const post = week.find((w) => w.day === i);
+                const Icon = post && PLATFORMS.find((p) => p.id === post.platform)?.icon;
+                return (
+                    <div key={name} className="flex flex-col gap-2">
+                        <span className="text-[11px] text-slate-400 text-center capitalize">{name}</span>
+                        <div className="h-24 sm:h-28 rounded-xl border border-slate-100 bg-slate-50/80 p-1 flex flex-col justify-start">
+                            {post && Icon && (
+                                <div
+                                    className={`week-chip rounded-lg px-1.5 py-1.5 flex flex-col items-center gap-1 ${
+                                        post.done ? "bg-emerald-50 text-emerald-700" : "bg-brand-50 text-brand-700"
+                                    }`}
+                                    style={{ "--i": i } as CSSProperties}
+                                >
+                                    <Icon className="size-3.5" />
+                                    <span className="text-[10px] tabular-nums">{post.time}</span>
+                                    {post.done ? <CheckIcon className="size-3" /> : <Clock3Icon className="size-3" />}
+                                </div>
+                            )}
+                        </div>
+                    </div>
+                );
+            })}
+        </div>
+    );
+};
+
+export default function Features() {
+    const { t } = useTranslation();
+    const grid = useReveal<HTMLDivElement>();
+    return (
+        <section id="features" className="py-24 bg-slate-50/60">
             <div className="max-w-6xl mx-auto px-4 sm:px-6">
                 <div className="text-center mb-16">
-                    <div className="mb-6 inline-flex items-center gap-1.5 bg-red-500/10 border border-red-500/15 text-red-500 text-[11px] font-medium tracking-[0.06em] uppercase px-3.5 py-1.5 rounded-full">
+                    <div className="mb-6 inline-flex items-center gap-1.5 bg-brand-500/10 border border-brand-500/15 text-brand-700 text-[11px] font-medium tracking-[0.06em] uppercase px-3.5 py-1.5 rounded-full">
                         <ZapIcon className="size-3" />
-                        Everything you need
+                        {t("home.features.badge")}
                     </div>
-                    <h2 className="font-serif text-4xl sm:text-5xl font-medium leading-tight text-gray-900">
-                        Automate your entire
+                    <h2 className="font-serif text-4xl sm:text-5xl font-medium leading-tight text-slate-900">
+                        {t("home.features.title")}
                         <br />
-                        <span className="text-red-400 italic">social media workflow</span>
+                        <span className="text-brand-500 italic">{t("home.features.titleAccent")}</span>
                     </h2>
-                    <p className="mt-5 text-gray-500 max-w-xl mx-auto leading-relaxed">From content creation to scheduling — Scheduler handles it all so you can focus on what matters most.</p>
+                    <p className="mt-5 text-slate-500 max-w-xl mx-auto leading-relaxed">{t("home.features.subtitle", { appName: APP_NAME })}</p>
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
-                    {features.map((f) => (
-                        <div key={f.title} className="bg-white rounded-2xl border border-slate-100 p-6 hover:border-slate-200 hover:shadow-md hover:shadow-slate-100 group">
-                            <div className={`size-10 rounded-xl flex items-center justify-center mb-4 ${f.color}`}>
-                                <f.icon className="size-5" />
+                {/* Bento: the promise takes two columns and two rows */}
+                <div ref={grid} className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
+                    {features.map((f, i) => {
+                        const big = i === 0;
+                        return (
+                            <div
+                                key={f.key}
+                                data-spotlight
+                                style={{ "--i": i } as CSSProperties}
+                                className={`spotlight-card bg-white rounded-2xl border border-slate-100 hover:border-slate-200 ${
+                                    big ? "sm:col-span-2 lg:row-span-2 p-7 sm:p-8 flex flex-col" : "p-6"
+                                }`}
+                            >
+                                <div className={`card-icon rounded-xl flex items-center justify-center mb-4 bg-brand-50 text-brand-600 ${big ? "size-12" : "size-10"}`}>
+                                    <f.icon className={big ? "size-6" : "size-5"} />
+                                </div>
+                                <h3 className={`text-slate-900 mb-2 ${big ? "font-serif text-2xl sm:text-3xl" : ""}`}>{t(`home.features.${f.key}.title`)}</h3>
+                                <p className={`text-slate-500 leading-relaxed ${big ? "max-w-md" : "text-sm"}`}>{t(`home.features.${f.key}.description`)}</p>
+                                {big && <WeekPicture />}
                             </div>
-                            <h3 className=" text-slate-900 mb-2">{f.title}</h3>
-                            <p className="text-sm text-slate-500/90 leading-relaxed">{f.description}</p>
-                        </div>
-                    ))}
+                        );
+                    })}
                 </div>
             </div>
         </section>

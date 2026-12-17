@@ -2,20 +2,29 @@ import { Request, Response } from "express";
 import zernio from "../config/zernio.js";
 import { User } from "../models/User.js";
 import { Account } from "../models/Account.js";
+import {
+  exchangeLinkedInCode,
+  getLinkedInAuthUrl,
+  getLinkedInProfile,
+  isLinkedInConfigured,
+  verifyLinkedInState,
+} from "../services/providers/linkedin.js";
+import { encryptToken } from "../utils/tokenCrypto.js";
 
-//Helper to ensure user has a zernio profile
+// Each user gets their own Zernio profile so they only see their own accounts.
 const getOrCreateZernioProfile = async (user: any): Promise<string> => {
   try {
-    const result = await zernio.profiles.listProfiles();
-    const data = result.data as any;
-    const profiles: any[] = Array.isArray(data)
-      ? data
-      : data?.profiles || data?.data;
-
-    if (profiles.length > 0) {
-      const pid = profiles[0]._id || profiles[0].id;
-      await User.findByIdAndUpdate(user._id, { zernioProfileId: pid });
-      return pid;
+    if (user.zernioProfileId) {
+      // Older versions gave every user the same profile: only its first
+      // holder keeps it, the others get a fresh one below.
+      const firstHolder = await User.findOne({
+        zernioProfileId: user.zernioProfileId,
+      })
+        .sort({ createdAt: 1 })
+        .select("_id");
+      if (firstHolder?._id.equals(user._id)) {
+        return user.zernioProfileId;
+      }
     }
 
     const createResult = await zernio.profiles.createProfile({
@@ -45,6 +54,17 @@ export const generateAuthUrl = async (
 ): Promise<void> => {
   try {
     const { platform } = req.params;
+
+    // LinkedIn personal profiles connect directly when the app is configured.
+    if (platform === "linkedin" && isLinkedInConfigured()) {
+      const origin = req.headers.origin || process.env.CLIENT_URL;
+      if (!origin) {
+        throw new Error("Origine du client inconnue : définissez CLIENT_URL");
+      }
+      res.json({ url: getLinkedInAuthUrl(String(req.user._id), origin) });
+      return;
+    }
+
     const profileId = await getOrCreateZernioProfile(req.user);
 
     const origin = req.headers.origin;
@@ -121,7 +141,7 @@ export const syncAccount = async (
           platform: normalizedPlatform,
           handle:
             zAccount.username || zAccount.name || zAccount.handle || "Unknown",
-          staus: "connected",
+          status: "connected",
           avatarUrl:
             zAccount.avatarUrl ||
             zAccount.picture ||
@@ -136,5 +156,64 @@ export const syncAccount = async (
     res.json(syncedAccounts);
   } catch (error: any) {
     res.status(500).json({ message: error?.message || "Server error" });
+  }
+};
+
+// LinkedIn sends the browser back here after the member allows (or refuses)
+// access. Public route: the user is identified by the signed state.
+// GET /api/oauth/linkedin/callback
+export const linkedinCallback = async (
+  req: Request,
+  res: Response,
+): Promise<void> => {
+  const { code, state, error, error_description } = req.query as Record<
+    string,
+    string | undefined
+  >;
+
+  let target: { uid: string; origin: string };
+  try {
+    target = verifyLinkedInState(state || "");
+  } catch {
+    res.status(400).send("Lien de connexion LinkedIn invalide ou expiré. Recommencez depuis l'application.");
+    return;
+  }
+
+  const back = (params: Record<string, string>) =>
+    res.redirect(`${target.origin}/accounts?${new URLSearchParams(params)}`);
+
+  if (error || !code) {
+    back({ error: error_description || error || "Connexion LinkedIn annulée" });
+    return;
+  }
+
+  try {
+    const { accessToken, expiresAt } = await exchangeLinkedInCode(code);
+    const profile = await getLinkedInProfile(accessToken);
+
+    await Account.findOneAndUpdate(
+      {
+        user: target.uid,
+        platform: "linkedin",
+        provider: "direct",
+        providerAccountId: profile.id,
+      },
+      {
+        handle: profile.name,
+        avatarUrl: profile.picture,
+        accessToken: encryptToken(accessToken),
+        tokenExpiresAt: expiresAt,
+        status: "connected",
+      },
+      { upsert: true },
+    );
+
+    back({ connected: "linkedin", username: profile.name, sync: "false" });
+  } catch (err: any) {
+    console.error(
+      "LinkedIn callback error:",
+      err?.response?.data || err?.message,
+    );
+    back({ error: "La connexion à LinkedIn a échoué, réessayez" });
   }
 };

@@ -1,0 +1,553 @@
+{
+  "common": {
+    "unexpectedError": "Une erreur inattendue s'est produite",
+    "close": "Fermer",
+    "cancel": "Annuler",
+    "loading": "Chargement…"
+  },
+  "tone": {
+    "custom": "Autre ton…",
+    "customLabel": "Votre ton",
+    "customPlaceholder": "Par exemple : chaleureux et un brin taquin"
+  },
+  "images": {
+    "title": "Choisir une image",
+    "stockTab": "Photos libres",
+    "aiTab": "Image créée par l'IA",
+    "unavailable": "Les images gratuites ne sont pas encore configurées sur le serveur. Vous pouvez envoyer votre propre photo.",
+    "searchLabel": "Mots-clés",
+    "searchPlaceholder": "Par exemple : café, marché, tissu wax",
+    "search": "Rechercher",
+    "noResult": "Aucune photo trouvée. Essayez des mots plus simples, comme « café » ou « boutique ».",
+    "useBy": "Utiliser cette photo de {{author}}",
+    "credit": "Photos libres de droits fournies par",
+    "promptLabel": "Décrivez l'image",
+    "promptPlaceholder": "Par exemple : un étal de tissus wax colorés sur un marché, lumière du matin",
+    "generate": "Créer l'image",
+    "generating": "Création de l'image…",
+    "current": "Image du post",
+    "add": "Ajouter une image",
+    "change": "Changer",
+    "remove": "Retirer"
+  },
+  "nav": {
+    "dashboard": "Tableau de bord",
+    "accounts": "Comptes",
+    "scheduler": "Programmation",
+    "calendar": "Calendrier",
+    "campaigns": "Campagnes",
+    "composer": "Compositeur IA",
+    "signOut": "Se déconnecter",
+    "openMenu": "Ouvrir le menu",
+    "settings": "Paramètres",
+    "signOutConfirm": {
+      "title": "Se déconnecter de {{appName}} ?",
+      "message": "Vos posts programmés seront quand même publiés à l'heure prévue."
+    }
+  },
+  "layout": {
+    "titles": {
+      "dashboard": "Tableau de bord",
+      "accounts": "Comptes sociaux",
+      "schedule": "Programmation",
+      "calendar": "Calendrier",
+      "campaigns": "Campagnes",
+      "composer": "Compositeur IA",
+      "settings": "Paramètres"
+    }
+  },
+  "platforms": {
+    "twitter": "Tweets, fils et médias",
+    "linkedin": "Publiez sur votre profil personnel",
+    "facebook": "Publiez sur vos Pages Facebook",
+    "instagram": "Comptes professionnels : photos et vidéos"
+  },
+  "login": {
+    "subtitleSignIn": "Connectez-vous à votre espace",
+    "subtitleSignUp": "Créez votre compte gratuitement",
+    "name": "Nom",
+    "namePlaceholder": "Votre nom",
+    "email": "E-mail",
+    "emailPlaceholder": "vous@entreprise.com",
+    "password": "Mot de passe",
+    "showPassword": "Afficher le mot de passe",
+    "hidePassword": "Masquer le mot de passe",
+    "submitting": "Un instant…",
+    "signIn": "Se connecter",
+    "signUp": "Créer mon compte",
+    "noAccount": "Pas encore de compte ?",
+    "createOne": "Créez-en un gratuitement",
+    "haveAccount": "Déjà un compte ?",
+    "legalNotice": "En créant un compte, vous acceptez les <terms>conditions d'utilisation</terms> et la <privacy>politique de confidentialité</privacy>."
+  },
+  "dashboard": {
+    "greeting": "Bonjour {{name}} 👋",
+    "intro": "Voici où en sont vos réseaux sociaux.",
+    "actions": {
+      "compose": "Rédiger avec {{appName}}",
+      "write": "Écrire un post"
+    },
+    "stats": {
+      "scheduled": "Posts programmés",
+      "published": "Posts publiés",
+      "accounts": "Comptes connectés"
+    },
+    "upcoming": {
+      "title": "Prochaines publications",
+      "seeAll": "Voir le calendrier",
+      "empty": "Aucune publication programmée",
+      "emptyAction": "Programmer un post"
+    },
+    "activity": {
+      "title": "Activité récente",
+      "count_one": "{{count}} événement",
+      "count_other": "{{count}} événements",
+      "empty": "Aucune activité pour l'instant",
+      "emptyHint": "Connectez un compte et programmez un post pour voir l'activité ici.",
+      "published": "Publié",
+      "failed": "Échec"
+    }
+  },
+  "accounts": {
+    "title": "Comptes connectés",
+    "count": "{{connected}} sur {{total}} réseaux connectés",
+    "connect": "Connecter un compte",
+    "syncing": "Synchronisation de {{platform}}…",
+    "syncingAll": "Synchronisation des comptes…",
+    "synced": "Comptes synchronisés !",
+    "connected": "{{platform}} connecté !",
+    "connectedAs": "{{platform}} connecté ({{handle}}) !",
+    "loadFailed": "Impossible de charger les comptes",
+    "connectFailed": "Impossible de connecter {{platform}}",
+    "connectionFailed": "Échec de la connexion : {{reason}}",
+    "disconnected": "Compte déconnecté",
+    "disconnectFailed": "Impossible de déconnecter le compte",
+    "disconnect": "Déconnecter le compte",
+    "empty": "Aucun compte connecté",
+    "emptyHint": "Connectez votre premier réseau social pour commencer à programmer vos publications.",
+    "status": {
+      "connected": "Connecté",
+      "disconnected": "Reconnexion nécessaire"
+    },
+    "picker": {
+      "title": "Choisir un réseau",
+      "alreadyConnected": "Déjà connecté"
+    },
+    "disconnectConfirm": {
+      "title": "Déconnecter {{handle}} ?",
+      "message": "{{appName}} ne pourra plus publier sur ce compte. Vous pourrez le reconnecter à tout moment.",
+      "confirm": "Déconnecter"
+    }
+  },
+  "scheduler": {
+    "compose": "Rédiger un post",
+    "platforms": "Réseaux",
+    "content": "Contenu",
+    "contentPlaceholder": "Que voulez-vous partager aujourd'hui ?",
+    "media": "Média (facultatif)",
+    "upload": "Cliquez pour ajouter une image ou une vidéo",
+    "removeMedia": "Retirer le média",
+    "mediaPreview": "Aperçu du média",
+    "date": "Date",
+    "time": "Heure",
+    "submit": "Programmer le post",
+    "submitting": "Programmation…",
+    "upcoming": "À venir",
+    "noUpcoming": "Aucun post programmé",
+    "published": "Publiés",
+    "noPublished": "Aucun post publié pour l'instant",
+    "publishedBadge": "Publié",
+    "mediaType": {
+      "image": "Image",
+      "video": "Vidéo"
+    },
+    "errors": {
+      "selectPlatform": "Choisissez au moins un réseau",
+      "selectDateTime": "Choisissez une date et une heure",
+      "instagramMedia": "Instagram exige une image ou une vidéo"
+    },
+    "success": "Post programmé !",
+    "saveAsDraft": "Enregistrer en brouillon (ne sera pas publié)",
+    "draftSaved": "Brouillon enregistré",
+    "pickImage": "Photo libre ou image IA"
+  },
+  "calendar": {
+    "today": "Aujourd'hui",
+    "previousMonth": "Mois précédent",
+    "nextMonth": "Mois suivant",
+    "dragHint": "Glissez un post vers un autre jour pour le déplacer",
+    "newPostOn": "Programmer un post le {{date}}",
+    "agenda": {
+      "empty": "Aucun post ce mois-ci",
+      "newPost": "Programmer un post"
+    },
+    "moved": "Post déplacé au {{date}}",
+    "errors": {
+      "past": "Choisissez une date à venir"
+    },
+    "status": {
+      "draft": "Brouillon",
+      "scheduled": "Programmé",
+      "publishing": "En cours de publication",
+      "published": "Publié",
+      "failed": "Échec"
+    },
+    "edit": {
+      "title": "Modifier le post",
+      "viewTitle": "Détail du post",
+      "failedBecause": "La publication a échoué : {{error}}. Modifiez la date pour réessayer.",
+      "publishedAt": "Publié le {{date}}",
+      "publishingNow": "Publication en cours…",
+      "keepAsDraft": "Garder en brouillon (ne sera pas publié)",
+      "save": "Enregistrer",
+      "saving": "Enregistrement…",
+      "saved": "Post mis à jour",
+      "delete": "Supprimer",
+      "deleted": "Post supprimé",
+      "publishedStaysOnline": "Le post sera retiré de Calenpost, mais restera en ligne sur vos réseaux.",
+      "deleteConfirm": {
+        "title": "Supprimer ce post ?",
+        "message": "Cette action est irréversible."
+      }
+    }
+  },
+  "campaigns": {
+    "created_one": "Votre plan est prêt : {{count}} post rédigé",
+    "created_other": "Votre plan est prêt : {{count}} posts rédigés",
+    "phases": {
+      "teasing": "Teasing",
+      "value": "Valeur ajoutée",
+      "proof": "Preuve",
+      "cta": "Appel à l'action"
+    },
+    "new": {
+      "title": "Nouvelle campagne",
+      "intro": "Décrivez votre projet : {{appName}} prépare un plan éditorial et rédige chaque post. Vous relisez, puis validez.",
+      "topic": "Thème de la campagne",
+      "topicPlaceholder": "Par exemple : lancement de ma boutique de pagnes wax à Cotonou, ouverture le 15 janvier, -20 % la première semaine",
+      "tone": "Ton",
+      "start": "Premier post",
+      "time": "Heure de publication",
+      "duration": "Durée",
+      "rhythm": "Rythme",
+      "weeks_one": "{{count}} semaine",
+      "weeks_other": "{{count}} semaines",
+      "perWeek_one": "{{count}} post par semaine",
+      "perWeek_other": "{{count}} posts par semaine",
+      "summary_one": "{{count}} post, le {{from}}",
+      "summary_other": "{{count}} posts, du {{from}} au {{to}}",
+      "tooMany": "{{count}} posts : c'est plus que les {{max}} autorisés par campagne. Réduisez la durée ou le rythme.",
+      "submit": "Générer le plan",
+      "creating_one": "{{appName}} rédige votre post…",
+      "creating_other": "{{appName}} rédige vos {{count}} posts…",
+      "draftNote": "Les posts arrivent en brouillon : rien n'est publié avant votre validation."
+    },
+    "list": {
+      "title": "Mes campagnes",
+      "empty": "Aucune campagne pour l'instant."
+    },
+    "detail": {
+      "back": "Toutes les campagnes",
+      "period_one": "{{count}} post, du {{from}} au {{to}}",
+      "period_other": "{{count}} posts, du {{from}} au {{to}}",
+      "schedule_one": "Valider et programmer le brouillon",
+      "schedule_other": "Valider et programmer les {{count}} brouillons",
+      "reviewHint": "Relisez et ajustez chaque post (cliquez dessus) avant de valider. Les passages entre [crochets] sont à compléter.",
+      "scheduled_one": "{{count}} post programmé",
+      "scheduled_other": "{{count}} posts programmés",
+      "skipped_one": "{{count}} brouillon a une date passée : changez sa date puis validez à nouveau",
+      "skipped_other": "{{count}} brouillons ont une date passée : changez leur date puis validez à nouveau",
+      "openCalendar": "Voir dans le calendrier",
+      "delete": "Supprimer la campagne",
+      "deleteNote": "Les posts non publiés de la campagne seront supprimés. Les posts déjà publiés restent en ligne.",
+      "deleted": "Campagne supprimée",
+      "deleteConfirm": {
+        "title": "Supprimer la campagne « {{title}} » ?",
+        "confirm": "Supprimer"
+      },
+      "scheduleConfirm": {
+        "title_one": "Programmer {{count}} post ?",
+        "title_other": "Programmer {{count}} posts ?",
+        "message": "Ils seront publiés automatiquement aux dates prévues. Vous pourrez encore les modifier depuis le calendrier.",
+        "confirm": "Programmer"
+      }
+    }
+  },
+  "composer": {
+    "title": "Que créons-nous aujourd'hui ?",
+    "placeholder": "Décrivez votre idée… (par exemple : un post sur le lancement de nos nouveaux grains de café écoresponsables)",
+    "languageHint": "Les textes sont rédigés en français, sauf si vous demandez une autre langue dans votre idée.",
+    "aiImage": "Image IA",
+    "generate": "Générer",
+    "generating": "Génération…",
+    "tones": {
+      "professional": "Professionnel",
+      "creative": "Créatif",
+      "funny": "Humoristique",
+      "minimalist": "Minimaliste",
+      "excited": "Enthousiaste"
+    },
+    "recent": "Générations récentes",
+    "total": "{{count}} au total",
+    "schedule": "Programmer",
+    "generatedImage": "Image générée",
+    "empty": "Aucun contenu généré pour l'instant. Décrivez une idée pour lancer votre première génération.",
+    "modal": {
+      "title": "Programmer la génération",
+      "channels": "Réseaux",
+      "submit": "Programmer le post"
+    },
+    "errors": {
+      "emptyPrompt": "Décrivez d'abord votre idée",
+      "scheduleFailed": "Impossible de programmer le post",
+      "emptyTone": "Décrivez le ton souhaité, ou choisissez-en un"
+    },
+    "generated": "Contenu généré !",
+    "scheduled": "Post IA programmé !"
+  },
+  "home": {
+    "nav": {
+      "features": "Fonctionnalités",
+      "howItWorks": "Comment ça marche",
+      "pricing": "Tarifs",
+      "signIn": "Se connecter",
+      "getStarted": "Commencer",
+      "dashboard": "Mon tableau de bord"
+    },
+    "hero": {
+      "badge": "Vos réseaux sociaux, automatisés avec l'IA",
+      "title": "Programmez mieux.",
+      "titleAccent": "Grandissez plus vite.",
+      "subtitle": "{{appName}} vous permet de rédiger, de programmer et de publier automatiquement sur vos réseaux sociaux, avec une IA qui écrit vos posts en français.",
+      "cta": "Commencer gratuitement",
+      "secondary": "Voir comment ça marche",
+      "note": "Sans carte bancaire · Gratuit pendant la bêta",
+      "mock": {
+        "scheduled": "Programmés",
+        "published": "Publiés",
+        "accounts": "Comptes",
+        "generations": "Générations IA",
+        "activity": "Activité récente",
+        "item1": "Post publié sur LinkedIn et Facebook",
+        "item1Time": "il y a 2 min",
+        "item2": "Post généré par l'IA",
+        "item2Time": "il y a 15 min",
+        "item3": "Nouveau post programmé demain à 9 h",
+        "item3Time": "il y a 1 h",
+        "livePost": "Ouverture samedi : -20 % sur tout le wax",
+        "liveScheduled": "Programmé · 09:00",
+        "livePublished": "Publié automatiquement"
+      }
+    },
+    "features": {
+      "badge": "Tout ce qu'il vous faut",
+      "title": "Automatisez toute votre",
+      "titleAccent": "présence sur les réseaux",
+      "subtitle": "De la rédaction à la publication, {{appName}} s'occupe de tout pour que vous vous concentriez sur l'essentiel.",
+      "scheduling": {
+        "title": "Programmation simple",
+        "description": "Programmez vos posts sur plusieurs réseaux en une fois. Ils partent automatiquement à l'heure choisie."
+      },
+      "ai": {
+        "title": "Rédaction par l'IA",
+        "description": "Générez des textes et des images à partir d'une simple idée. Fini la page blanche."
+      },
+      "dashboard": {
+        "title": "Tableau de bord",
+        "description": "Retrouvez en un coup d'œil vos posts programmés, publiés et l'activité de vos comptes."
+      },
+      "multiPlatform": {
+        "title": "Multi-réseaux",
+        "description": "LinkedIn, Facebook, Instagram et X : publiez partout depuis un seul espace."
+      },
+      "publishing": {
+        "title": "Publication automatique",
+        "description": "Vos posts sont publiés pour vous, à l'heure prévue, sans avoir à rester connecté."
+      },
+      "hashtags": {
+        "title": "Hashtags pertinents",
+        "description": "{{appName}} propose des hashtags adaptés à votre post pour toucher plus de monde."
+      }
+    },
+    "howItWorks": {
+      "badge": "Prise en main rapide",
+      "title": "Prêt en quelques",
+      "titleAccent": "minutes",
+      "subtitle": "Pas de configuration compliquée : connectez, rédigez, publiez.",
+      "step1": {
+        "title": "Connectez vos comptes",
+        "description": "Reliez vos profils en quelques secondes : LinkedIn, Facebook, Instagram et X."
+      },
+      "step2": {
+        "title": "Rédigez ou générez",
+        "description": "Écrivez votre post ou laissez {{appName}} proposer un texte et une image à partir de votre idée."
+      },
+      "step3": {
+        "title": "Programmez et c'est parti",
+        "description": "Choisissez la date et les réseaux : la publication se fait automatiquement."
+      }
+    },
+    "pricing": {
+      "badge": "Tarifs",
+      "title": "Gratuit pendant",
+      "titleAccent": "la bêta",
+      "subtitle": "Profitez de toutes les fonctionnalités gratuitement pendant la bêta. Des offres pour aller plus loin arrivent bientôt.",
+      "popular": "Disponible maintenant",
+      "soon": "Bientôt disponible",
+      "beta": {
+        "name": "Bêta",
+        "price": "Gratuit",
+        "description": "Pour découvrir {{appName}} et automatiser vos premiers réseaux.",
+        "features": [
+          "Publication automatique",
+          "Génération de posts par l'IA",
+          "Tableau de bord",
+          "Sans carte bancaire"
+        ],
+        "cta": "Commencer gratuitement"
+      },
+      "pro": {
+        "name": "Pro",
+        "description": "Pour les créateurs et les entreprises qui publient souvent.",
+        "features": [
+          "Plus de comptes connectés",
+          "Plus de générations IA",
+          "Images générées par l'IA",
+          "Campagnes par thème"
+        ]
+      },
+      "agency": {
+        "name": "Agence",
+        "description": "Pour les équipes qui gèrent plusieurs marques.",
+        "features": [
+          "Tout ce que contient Pro",
+          "Travail en équipe",
+          "Validation avant publication",
+          "Support dédié"
+        ]
+      }
+    },
+    "cta": {
+      "badge": "Prêt à vous lancer ?",
+      "title": "Automatisez vos réseaux",
+      "titleAccent": "dès aujourd'hui",
+      "subtitle": "Rejoignez la bêta de {{appName}} et gagnez du temps sur chaque publication.",
+      "primary": "Commencer gratuitement",
+      "secondary": "Voir les tarifs",
+      "note": "Sans carte bancaire · Gratuit pendant la bêta",
+      "mock": {
+        "post1": "Nouvel arrivage de tissus wax",
+        "post2": "Astuce : 3 façons de nouer votre foulard",
+        "post3": "Samedi : -20 % sur toute la boutique",
+        "published": "Publié",
+        "scheduled": "Programmé"
+      }
+    },
+    "footer": {
+      "tagline": "Le planificateur de réseaux sociaux assisté par l'IA, pour gagner du temps à chaque publication.",
+      "product": "Produit",
+      "legal": "Légal",
+      "privacy": "Confidentialité",
+      "terms": "Conditions d'utilisation",
+      "dataDeletion": "Suppression des données",
+      "rights": "© {{year}} {{appName}}. Tous droits réservés.",
+      "signIn": "Se connecter"
+    }
+  },
+  "settings": {
+    "profile": {
+      "title": "Mon profil",
+      "name": "Nom",
+      "email": "E-mail"
+    },
+    "delete": {
+      "title": "Supprimer mon compte",
+      "description": "La suppression est immédiate et définitive. Vos réseaux sont déconnectés et toutes vos données sont effacées.",
+      "button": "Supprimer mon compte",
+      "confirmTitle": "Supprimer définitivement votre compte ?",
+      "warning": "Cette action est irréversible. Seront supprimés :",
+      "items": {
+        "posts": "vos posts programmés et publiés, et vos générations IA",
+        "accounts": "vos réseaux sociaux connectés et leurs autorisations",
+        "media": "les images et vidéos que vous avez envoyées"
+      },
+      "passwordLabel": "Confirmez avec votre mot de passe",
+      "confirm": "Supprimer définitivement",
+      "deleting": "Suppression…",
+      "done": "Votre compte a été supprimé"
+    },
+    "business": {
+      "title": "Votre activité",
+      "description": "{{appName}} s'en sert pour rédiger vos posts et vos campagnes.",
+      "save": "Enregistrer",
+      "saving": "Enregistrement…",
+      "saved": "Activité enregistrée"
+    }
+  },
+  "quota": {
+    "text_one": "{{count}} rédaction IA restante aujourd'hui sur {{limit}}",
+    "text_other": "{{count}} rédactions IA restantes aujourd'hui sur {{limit}}",
+    "image_one": "{{count}} image IA restante sur {{limit}}",
+    "image_other": "{{count}} images IA restantes sur {{limit}}",
+    "textExhausted": "Plus de rédaction IA pour aujourd'hui : nouveau quota à {{time}}",
+    "imageExhausted": "Plus d'image IA pour aujourd'hui (nouveau quota à {{time}}) : les photos libres restent disponibles"
+  },
+  "business": {
+    "sectorLabel": "Votre secteur",
+    "sectors": {
+      "food": "Restauration",
+      "fashion": "Mode et textile",
+      "beauty": "Beauté, coiffure",
+      "retail": "Commerce, boutique",
+      "services": "Services",
+      "health": "Santé, bien-être",
+      "education": "Formation",
+      "realEstate": "Immobilier, BTP",
+      "tech": "Développement, numérique",
+      "marketing": "Marketing, communication",
+      "events": "Événements, loisirs",
+      "crafts": "Artisanat",
+      "other": "Autre…"
+    },
+    "descriptionLabel": "Votre activité en une phrase",
+    "descriptionPlaceholder": "Par exemple : boutique de tissus wax à Cotonou, livraison dans toute la ville",
+    "descriptionHint": "Ce que vous vendez, où, et pour qui. {{appName}} s'en sert pour écrire comme vous.",
+    "length": "{{count}} / {{max}}",
+    "customSectorLabel": "Votre secteur",
+    "customSectorPlaceholder": "Votre secteur, par exemple : coaching, agriculture, transport"
+  },
+  "welcome": {
+    "skipAll": "Passer, je découvrirai seul",
+    "progress": "Étape {{step}} sur {{total}}",
+    "next": "Continuer",
+    "back": "Retour",
+    "skipStep": "Passer cette étape",
+    "resume": "Votre réseau est connecté ? Terminez votre prise en main : votre premier post vous attend.",
+    "business": {
+      "title": "Bienvenue {{name}} ! Parlez-nous de votre activité",
+      "intro": "Vos posts seront rédigés pour vos clients, avec vos mots. Vous pourrez changer cela plus tard dans les paramètres."
+    },
+    "network": {
+      "title": "Connectez un réseau social",
+      "intro": "C'est là que vos posts seront publiés automatiquement.",
+      "connect": "Connecter",
+      "returnHint": "Après la connexion, vous arrivez sur la page Comptes : un bandeau vous ramène ici.",
+      "later": "Je connecterai plus tard"
+    },
+    "post": {
+      "title": "Votre premier post",
+      "intro": "{{appName}} le rédige, vous le relisez, et il part tout seul.",
+      "defaultPrompt": "Présente mon activité à mes futurs clients",
+      "promptLabel": "Sujet du post",
+      "generate": "Rédiger avec {{appName}}",
+      "regenerate": "Rédiger une autre version",
+      "contentLabel": "Votre post (modifiable)",
+      "notConnected": "Un des réseaux choisis n'est pas connecté : le post sera gardé en brouillon. Connectez-le depuis la page Comptes pour le programmer.",
+      "saveDraft": "Garder en brouillon",
+      "schedule": "Programmer pour le {{date}}",
+      "scheduledDone": "Votre premier post est programmé !",
+      "draftDone": "Votre premier post est enregistré en brouillon",
+      "finishWithout": "Terminer sans post"
+    }
+  }
+}
