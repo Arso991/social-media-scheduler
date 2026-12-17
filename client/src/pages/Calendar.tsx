@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { ChevronLeftIcon, ChevronRightIcon, PlusIcon } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { toast } from "react-hot-toast";
@@ -17,9 +17,13 @@ const postDate = (post: Post) => new Date(post.scheduledFor ?? post.createdAt);
 const Calendar = () => {
   const { t, i18n } = useTranslation();
   const navigate = useNavigate();
+  // ?date=AAAA-MM-JJ opens that month, ?post=<id> that post (links from the AI composer)
+  const [searchParams] = useSearchParams();
+  const wantedPost = useRef(searchParams.get("post"));
   const [month, setMonth] = useState(() => {
-    const now = new Date();
-    return new Date(now.getFullYear(), now.getMonth(), 1);
+    const asked = new Date(`${searchParams.get("date")}T00:00`);
+    const from = isNaN(asked.getTime()) ? new Date() : asked;
+    return new Date(from.getFullYear(), from.getMonth(), 1);
   });
   const [posts, setPosts] = useState<Post[]>([]);
   const [selected, setSelected] = useState<Post | null>(null);
@@ -40,7 +44,15 @@ const Calendar = () => {
           to: addDays(days[days.length - 1], 1).toISOString(),
         },
       })
-      .then(({ data }) => current && setPosts(data))
+      .then(({ data }: { data: Post[] }) => {
+        if (!current) return;
+        setPosts(data);
+        const wanted = data.find((post) => post._id === wantedPost.current);
+        if (wanted) {
+          wantedPost.current = null;
+          setSelected(wanted);
+        }
+      })
       .catch((error) => toast.error(apiErrorMessage(error, t("common.unexpectedError"))));
     return () => {
       current = false;

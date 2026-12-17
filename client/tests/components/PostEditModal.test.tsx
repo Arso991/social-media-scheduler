@@ -71,4 +71,37 @@ describe("PostEditModal", () => {
     expect(api.patch).not.toHaveBeenCalled();
     expect(screen.getByRole("dialog", { name: "Choisir une image" })).toBeInTheDocument();
   });
+
+  it("unschedules a post after a confirmation: it is saved as a draft", async () => {
+    const onSaved = vi.fn();
+    vi.mocked(api.patch).mockResolvedValue({ data: { ...post, status: "draft" } });
+    renderAt(
+      "/",
+      <Route path="/" element={<PostEditModal post={post} onClose={() => {}} onSaved={onSaved} onDeleted={() => {}} />} />,
+    );
+
+    await userEvent.click(screen.getByRole("button", { name: "Déprogrammer" }));
+    const dialog = await screen.findByRole("alertdialog", { name: "Déprogrammer ce post ?" });
+    expect(api.patch).not.toHaveBeenCalled();
+    await userEvent.click(within(dialog).getByRole("button", { name: "Déprogrammer" }));
+
+    await waitFor(() => expect(onSaved).toHaveBeenCalled());
+    expect(vi.mocked(api.patch).mock.calls[0][1]).toMatchObject({ status: "draft", content: "Post sans image" });
+  });
+
+  it("schedules a draft, or keeps it as a draft", async () => {
+    const draft = { ...post, status: "draft" } as Post;
+    renderAt(
+      "/",
+      <Route path="/" element={<PostEditModal post={draft} onClose={() => {}} onSaved={() => {}} onDeleted={() => {}} />} />,
+    );
+
+    await userEvent.click(screen.getByRole("button", { name: "Enregistrer le brouillon" }));
+    await waitFor(() => expect(api.patch).toHaveBeenCalledTimes(1));
+    expect(vi.mocked(api.patch).mock.calls[0][1]).toMatchObject({ status: "draft" });
+
+    await userEvent.click(screen.getByRole("button", { name: "Programmer" }));
+    await waitFor(() => expect(api.patch).toHaveBeenCalledTimes(2));
+    expect(vi.mocked(api.patch).mock.calls[1][1]).toMatchObject({ status: "scheduled" });
+  });
 });

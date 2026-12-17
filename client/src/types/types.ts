@@ -31,6 +31,8 @@ export type Post = {
   imagePrompt?: string;
   imageKeywords?: string;
   imageError?: string;
+  // AI generations: the post scheduled from it (null once that post is deleted)
+  post?: Pick<Post, "_id" | "content" | "status" | "scheduledFor" | "publishedAt" | "mediaUrl" | "mediaType"> | null;
   campaignPhase?: "teasing" | "value" | "proof" | "cta" | string;
 };
 

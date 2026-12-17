@@ -73,6 +73,16 @@ describe("Calendar", () => {
   });
   afterEach(() => vi.useRealTimers());
 
+  it("opens the month and the post named in the address", async () => {
+    renderAt("/calendar?date=2027-01-05&post=p1", routes);
+
+    expect(screen.getByRole("heading", { name: /janvier 2027/i })).toBeInTheDocument();
+    expect(await screen.findByRole("dialog", { name: /Modifier le post/ })).toBeInTheDocument();
+    expect(vi.mocked(api.get).mock.calls[0][1]).toMatchObject({
+      params: { from: new Date(2026, 11, 28).toISOString() },
+    });
+  });
+
   it("shows the month with each post on its day", async () => {
     renderAt("/calendar", routes);
 
