@@ -8,7 +8,7 @@ import api from "../../src/api/axios";
 import { logIn, renderAt } from "../render";
 
 vi.mock("../../src/api/axios", () => ({
-  default: { get: vi.fn(), delete: vi.fn(), defaults: { headers: { common: {} } } },
+  default: { get: vi.fn(), post: vi.fn(), delete: vi.fn(), defaults: { headers: { common: {} } } },
 }));
 vi.mock("react-hot-toast", () => ({
   toast: { success: vi.fn(), error: vi.fn(), loading: vi.fn() },
@@ -42,6 +42,55 @@ describe("Accounts page, back from connecting a network", () => {
 
     await waitFor(() =>
       expect(toast.error).toHaveBeenCalledWith(expect.stringContaining("Accès refusé")),
+    );
+  });
+});
+
+describe("Accounts page, back from Facebook with several Pages", () => {
+  beforeEach(() => {
+    logIn();
+    get.mockReset().mockImplementation(async (url: string) => ({
+      data:
+        url === "/api/oauth/facebook/pages/pend-1"
+          ? [
+              { id: "page-a", name: "Boutique Awa" },
+              { id: "page-b", name: "Atelier Awa" },
+            ]
+          : [],
+    }));
+    vi.mocked(api.post).mockReset().mockResolvedValue({
+      data: { _id: "acc-1", platform: "facebook", handle: "Atelier Awa", status: "connected" },
+    });
+    vi.mocked(toast.success).mockReset();
+    vi.mocked(toast.error).mockReset();
+  });
+
+  it("lets the user choose the Page Calenpost publishes on", async () => {
+    renderAt("/accounts?facebookPages=pend-1", routes);
+
+    const dialog = await screen.findByRole("dialog", { name: "Choisir une Page Facebook" });
+    await userEvent.click(await within(dialog).findByRole("button", { name: "Atelier Awa" }));
+
+    expect(api.post).toHaveBeenCalledWith("/api/oauth/facebook/pages/pend-1", { pageId: "page-b" });
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith("Facebook connecté (Atelier Awa) !"));
+    expect(screen.queryByRole("dialog", { name: "Choisir une Page Facebook" })).not.toBeInTheDocument();
+    expect(get).not.toHaveBeenCalledWith("/api/oauth/sync");
+  });
+
+  it("says when the choice has expired", async () => {
+    get.mockImplementation(async (url: string) => {
+      if (url.startsWith("/api/oauth/facebook/pages/")) {
+        throw { response: { data: { message: "Ce choix de Page a expiré. Reconnectez Facebook." } } };
+      }
+      return { data: [] };
+    });
+    renderAt("/accounts?facebookPages=old", routes);
+
+    await waitFor(() =>
+      expect(toast.error).toHaveBeenCalledWith("Ce choix de Page a expiré. Reconnectez Facebook."),
+    );
+    await waitFor(() =>
+      expect(screen.queryByRole("dialog", { name: "Choisir une Page Facebook" })).not.toBeInTheDocument(),
     );
   });
 });

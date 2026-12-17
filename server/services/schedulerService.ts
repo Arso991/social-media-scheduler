@@ -2,7 +2,9 @@ import cron from "node-cron";
 import { Post } from "../models/Post.js";
 import { Account } from "../models/Account.js";
 import { publishWithZernio } from "./providers/zernio.js";
-import { LinkedInAuthError, publishToLinkedIn } from "./providers/linkedin.js";
+import { publishToLinkedIn } from "./providers/linkedin.js";
+import { publishToFacebook } from "./providers/facebook.js";
+import { ProviderAuthError } from "./providers/errors.js";
 import { ActivityLog } from "../models/ActivityLog.js";
 
 // A post stuck in "publishing" longer than this was interrupted (crash, restart).
@@ -18,6 +20,12 @@ const failPost = async (post: any, reason: string) => {
     description: reason,
     relatedPost: post._id,
   });
+};
+
+// Networks published through their own API; the others go through Zernio
+const DIRECT_PUBLISHERS: Record<string, (account: any, post: any) => Promise<string>> = {
+  linkedin: publishToLinkedIn,
+  facebook: publishToFacebook,
 };
 
 const errorMessage = (err: any) =>
@@ -38,7 +46,7 @@ const publishPost = async (post: any) => {
 
   const direct = accounts.filter((a) => a.provider === "direct");
   // A network connected directly takes over from the same network on Zernio,
-  // so the member's profile never gets the post twice.
+  // so the same profile or Page never gets the post twice.
   const directPlatforms = new Set(direct.map((a) => a.platform));
   const viaZernio = accounts.filter(
     (a) => a.provider !== "direct" && !directPlatforms.has(a.platform),
@@ -59,10 +67,11 @@ const publishPost = async (post: any) => {
   for (const account of direct) {
     const label = `${account.platform} (${account.handle})`;
     try {
-      if (account.platform !== "linkedin") {
+      const publish = DIRECT_PUBLISHERS[account.platform];
+      if (!publish) {
         throw new Error("Publication directe non prise en charge pour ce réseau");
       }
-      const postId = await publishToLinkedIn(account, post);
+      const postId = await publish(account, post);
       post.externalPosts.push({
         platform: account.platform,
         account: account._id,
@@ -70,7 +79,7 @@ const publishPost = async (post: any) => {
       });
       succeeded.push(label);
     } catch (err: any) {
-      if (err instanceof LinkedInAuthError) {
+      if (err instanceof ProviderAuthError) {
         account.status = "disconnected";
         await account.save();
       }

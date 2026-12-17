@@ -58,3 +58,11 @@ services:
         sync: false
       - key: LINKEDIN_REDIRECT_URI
         sync: false
+      - key: FACEBOOK_APP_ID
+        sync: false
+      - key: FACEBOOK_APP_SECRET
+        sync: false
+      - key: FACEBOOK_REDIRECT_URI
+        sync: false
+      - key: FACEBOOK_CONFIG_ID
+        sync: false

@@ -10,6 +10,7 @@ import {
   verifyLinkedInState,
 } from "../services/providers/linkedin.js";
 import { encryptToken } from "../utils/tokenCrypto.js";
+import { getFacebookAuthUrl, isFacebookConfigured } from "../services/providers/facebook.js";
 import { clientOrigin } from "../config/env.js";
 
 // Each user gets their own Zernio profile so they only see their own accounts.
@@ -59,6 +60,12 @@ export const generateAuthUrl = async (
     // LinkedIn personal profiles connect directly when the app is configured.
     if (platform === "linkedin" && isLinkedInConfigured()) {
       res.json({ url: getLinkedInAuthUrl(String(req.user._id), clientOrigin(req.headers.origin)) });
+      return;
+    }
+
+    // Facebook Pages too, once the Meta app is configured
+    if (platform === "facebook" && isFacebookConfigured()) {
+      res.json({ url: getFacebookAuthUrl(String(req.user._id), clientOrigin(req.headers.origin)) });
       return;
     }
 

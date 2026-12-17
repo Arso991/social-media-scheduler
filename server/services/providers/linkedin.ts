@@ -1,6 +1,7 @@
 import axios from "axios";
 import jwt from "jsonwebtoken";
 import { decryptToken } from "../../utils/tokenCrypto.js";
+import { ProviderAuthError } from "./errors.js";
 
 // Direct LinkedIn integration for personal profiles, using the self-serve
 // products "Sign In with LinkedIn using OpenID Connect" and "Share on LinkedIn".
@@ -16,7 +17,7 @@ const SCOPES = "openid profile w_member_social";
 // about a year after release: bump it when calls start failing with 426.
 const apiVersion = () => process.env.LINKEDIN_API_VERSION || "202611";
 
-export class LinkedInAuthError extends Error {}
+export class LinkedInAuthError extends ProviderAuthError {}
 
 export const isLinkedInConfigured = () =>
   Boolean(

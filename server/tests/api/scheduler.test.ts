@@ -5,7 +5,9 @@ import { LinkedInAuthError, publishToLinkedIn } from "../../services/providers/l
 import { Post } from "../../models/Post.js";
 import { Account } from "../../models/Account.js";
 import { ActivityLog } from "../../models/ActivityLog.js";
+import { FacebookAuthError, publishToFacebook } from "../../services/providers/facebook.js";
 import {
+  createDirectFacebookAccount,
   createDirectLinkedInAccount,
   createPost,
   createUser,
@@ -18,7 +20,13 @@ vi.mock("../../services/providers/linkedin.js", async (importOriginal) => ({
   publishToLinkedIn: vi.fn(),
 }));
 
+vi.mock("../../services/providers/facebook.js", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../services/providers/facebook.js")>()),
+  publishToFacebook: vi.fn(),
+}));
+
 const zernioPublish = vi.mocked(publishWithZernio);
+const facebookPublish = vi.mocked(publishToFacebook);
 const linkedinPublish = vi.mocked(publishToLinkedIn);
 
 const reload = (post: any) => Post.findById(post._id).lean();
@@ -27,6 +35,38 @@ describe("runScheduler", () => {
   beforeEach(() => {
     zernioPublish.mockReset().mockResolvedValue("zernio-post-1");
     linkedinPublish.mockReset().mockResolvedValue("urn:li:share:1");
+    facebookPublish.mockReset().mockResolvedValue("page_1");
+  });
+
+  it("publishes on a Facebook Page directly and skips Facebook on Zernio", async () => {
+    const { user } = await createUser();
+    const page = await createDirectFacebookAccount(user);
+    await createZernioAccount(user, { platform: "facebook" });
+    const post = await createPost(user, { platforms: ["facebook"] });
+
+    await runScheduler();
+
+    const saved = await reload(post);
+    expect(saved?.status).toBe("published");
+    expect(saved?.externalPosts).toEqual([
+      expect.objectContaining({ platform: "facebook", postId: "page_1", account: page._id }),
+    ]);
+    expect(zernioPublish).not.toHaveBeenCalled();
+    expect(facebookPublish.mock.calls[0][0].accessToken).toBeTruthy();
+  });
+
+  it("disconnects a Facebook Page whose access was revoked", async () => {
+    const { user } = await createUser();
+    const page = await createDirectFacebookAccount(user);
+    facebookPublish.mockRejectedValue(new FacebookAuthError("Accès Facebook refusé, reconnectez la Page"));
+    const post = await createPost(user, { platforms: ["facebook"] });
+
+    await runScheduler();
+
+    expect((await Account.findById(page._id))?.status).toBe("disconnected");
+    const saved = await reload(post);
+    expect(saved?.status).toBe("failed");
+    expect(saved?.error).toContain("Accès Facebook refusé, reconnectez la Page");
   });
 
   it("publishes a due post through Zernio and records it", async () => {

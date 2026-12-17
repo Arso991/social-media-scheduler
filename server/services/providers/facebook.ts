@@ -1,0 +1,114 @@
+import axios from "axios";
+import jwt from "jsonwebtoken";
+import { decryptToken } from "../../utils/tokenCrypto.js";
+import { ProviderAuthError } from "./errors.js";
+
+// Direct Facebook integration, for Pages only: Meta's API cannot post on a
+// personal profile. A Page token obtained from a long-lived user token does
+// not expire; it stops working only if the user removes the app or loses the
+// Page, which Graph reports with error code 190.
+
+const SCOPES = "pages_show_list,pages_manage_posts,pages_read_engagement";
+
+// Each Graph version lives about two years: bump it when Meta retires it.
+const apiVersion = () => process.env.FACEBOOK_API_VERSION || "v26.0";
+const graph = () => `https://graph.facebook.com/${apiVersion()}`;
+
+export class FacebookAuthError extends ProviderAuthError {}
+
+export type FacebookPage = { id: string; name: string; picture?: string; accessToken: string };
+
+export const isFacebookConfigured = () =>
+  Boolean(
+    process.env.FACEBOOK_APP_ID &&
+      process.env.FACEBOOK_APP_SECRET &&
+      process.env.FACEBOOK_REDIRECT_URI,
+  );
+
+// The callback arrives without our JWT: the state carries who started the
+// connection and where to send them back, signed and short-lived.
+export const getFacebookAuthUrl = (userId: string, returnOrigin: string) => {
+  const state = jwt.sign(
+    { uid: userId, origin: returnOrigin, purpose: "facebook-connect" },
+    process.env.JWT_SECRET!,
+    { expiresIn: "10m" },
+  );
+  const params = new URLSearchParams({
+    client_id: process.env.FACEBOOK_APP_ID!,
+    redirect_uri: process.env.FACEBOOK_REDIRECT_URI!,
+    state,
+    response_type: "code",
+    // Facebook Login for Business sets its permissions in a configuration
+    ...(process.env.FACEBOOK_CONFIG_ID
+      ? { config_id: process.env.FACEBOOK_CONFIG_ID }
+      : { scope: SCOPES }),
+  });
+  return `https://www.facebook.com/${apiVersion()}/dialog/oauth?${params}`;
+};
+
+export const verifyFacebookState = (state: string) => {
+  const payload = jwt.verify(state, process.env.JWT_SECRET!) as any;
+  if (payload?.purpose !== "facebook-connect") {
+    throw new Error("Invalid state");
+  }
+  return payload as { uid: string; origin: string };
+};
+
+// Code → short-lived user token → long-lived one, so the Page tokens derived
+// from it do not expire.
+export const exchangeFacebookCode = async (code: string) => {
+  const app = {
+    client_id: process.env.FACEBOOK_APP_ID!,
+    client_secret: process.env.FACEBOOK_APP_SECRET!,
+  };
+  const short = await axios.get(`${graph()}/oauth/access_token`, {
+    params: { ...app, redirect_uri: process.env.FACEBOOK_REDIRECT_URI!, code },
+  });
+  const long = await axios.get(`${graph()}/oauth/access_token`, {
+    params: { ...app, grant_type: "fb_exchange_token", fb_exchange_token: short.data.access_token },
+  });
+  return long.data.access_token as string;
+};
+
+export const listFacebookPages = async (userToken: string): Promise<FacebookPage[]> => {
+  const { data } = await axios.get(`${graph()}/me/accounts`, {
+    params: { fields: "id,name,access_token,picture{url}", limit: 100, access_token: userToken },
+  });
+  return (data.data ?? []).map((p: any) => ({
+    id: p.id,
+    name: p.name,
+    accessToken: p.access_token,
+    picture: p.picture?.data?.url,
+  }));
+};
+
+// Publishes on the Page and returns Facebook's post id.
+export const publishToFacebook = async (account: any, post: any) => {
+  if (post.mediaUrl && post.mediaType === "video") {
+    throw new Error("Les vidéos ne sont pas encore prises en charge sur Facebook");
+  }
+  const accessToken = decryptToken(account.accessToken);
+  const pageId = account.providerAccountId;
+
+  try {
+    if (post.mediaUrl) {
+      const { data } = await axios.post(`${graph()}/${pageId}/photos`, null, {
+        params: { url: post.mediaUrl, caption: post.content, access_token: accessToken },
+      });
+      return (data.post_id ?? data.id) as string;
+    }
+    const { data } = await axios.post(`${graph()}/${pageId}/feed`, null, {
+      params: { message: post.content, access_token: accessToken },
+    });
+    return data.id as string;
+  } catch (err: any) {
+    const graphError = err?.response?.data?.error;
+    if (graphError?.code === 190 || err?.response?.status === 401) {
+      throw new FacebookAuthError("Accès Facebook refusé, reconnectez la Page");
+    }
+    if (graphError?.message) {
+      throw new Error(`Facebook : ${graphError.message}`);
+    }
+    throw err;
+  }
+};
