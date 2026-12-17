@@ -1,19 +1,23 @@
 import "dotenv/config";
-import connectDB from "./config/db.js";
-import app from "./app.js";
-import { initScheduler } from "./services/schedulerService.js";
-import { isLinkedInConfigured } from "./services/providers/linkedin.js";
-import { configuredProviders } from "./services/ai/textModel.js";
-import { isAIImageConfigured } from "./services/images/cloudflare.js";
-import { isStockConfigured } from "./services/images/pixabay.js";
+import { envProblems } from "./config/env.js";
 
-const port = process.env.PORT || 3000;
-
-// Sessions are signed and checked with it: refuse to start without it.
-if (!process.env.JWT_SECRET) {
-  console.error("JWT_SECRET is missing in server/.env");
+// Before importing the rest: refuse to start, and say why, rather than
+// failing later on the first request
+const problems = envProblems();
+if (problems.length) {
+  console.error(`Configuration incomplète :\n- ${problems.join("\n- ")}`);
   process.exit(1);
 }
+
+const { default: connectDB } = await import("./config/db.js");
+const { default: app } = await import("./app.js");
+const { initScheduler } = await import("./services/schedulerService.js");
+const { isLinkedInConfigured } = await import("./services/providers/linkedin.js");
+const { configuredProviders } = await import("./services/ai/textModel.js");
+const { isAIImageConfigured } = await import("./services/images/cloudflare.js");
+const { isStockConfigured } = await import("./services/images/pixabay.js");
+
+const port = process.env.PORT || 3000;
 
 // LinkedIn falls back to Zernio silently when its variables are missing:
 // say which one is in use, and catch a bad encryption key before anyone

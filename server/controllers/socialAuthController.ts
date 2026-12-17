@@ -10,6 +10,7 @@ import {
   verifyLinkedInState,
 } from "../services/providers/linkedin.js";
 import { encryptToken } from "../utils/tokenCrypto.js";
+import { clientOrigin } from "../config/env.js";
 
 // Each user gets their own Zernio profile so they only see their own accounts.
 const getOrCreateZernioProfile = async (user: any): Promise<string> => {
@@ -57,18 +58,13 @@ export const generateAuthUrl = async (
 
     // LinkedIn personal profiles connect directly when the app is configured.
     if (platform === "linkedin" && isLinkedInConfigured()) {
-      const origin = req.headers.origin || process.env.CLIENT_URL;
-      if (!origin) {
-        throw new Error("Origine du client inconnue : définissez CLIENT_URL");
-      }
-      res.json({ url: getLinkedInAuthUrl(String(req.user._id), origin) });
+      res.json({ url: getLinkedInAuthUrl(String(req.user._id), clientOrigin(req.headers.origin)) });
       return;
     }
 
     const profileId = await getOrCreateZernioProfile(req.user);
 
-    const origin = req.headers.origin;
-    const redirectUrl = `${origin}/accounts`;
+    const redirectUrl = `${clientOrigin(req.headers.origin)}/accounts`;
 
     const result = await zernio.connect.getConnectUrl({
       path: { platform: platform as any },
