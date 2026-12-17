@@ -137,6 +137,11 @@
       "title": "Déconnecter {{handle}} ?",
       "message": "{{appName}} ne pourra plus publier sur ce compte. Vous pourrez le reconnecter à tout moment.",
       "confirm": "Déconnecter"
+    },
+    "facebookPages": {
+      "title": "Choisir une Page Facebook",
+      "intro": "Vous gérez plusieurs Pages. Choisissez celle sur laquelle {{appName}} publiera.",
+      "loading": "Chargement de vos Pages…"
     }
   },
   "scheduler": {

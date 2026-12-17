@@ -13,26 +13,39 @@ const { default: connectDB } = await import("./config/db.js");
 const { default: app } = await import("./app.js");
 const { initScheduler } = await import("./services/schedulerService.js");
 const { isLinkedInConfigured } = await import("./services/providers/linkedin.js");
+const { isFacebookConfigured } = await import("./services/providers/facebook.js");
 const { configuredProviders } = await import("./services/ai/textModel.js");
 const { isAIImageConfigured } = await import("./services/images/cloudflare.js");
 const { isStockConfigured } = await import("./services/images/pixabay.js");
 
 const port = process.env.PORT || 3000;
 
-// LinkedIn falls back to Zernio silently when its variables are missing:
-// say which one is in use, and catch a bad encryption key before anyone
-// goes through LinkedIn's consent screen for nothing.
-if (isLinkedInConfigured()) {
-  if (!/^[0-9a-f]{64}$/i.test(process.env.TOKEN_ENCRYPTION_KEY || "")) {
-    console.error(
-      "TOKEN_ENCRYPTION_KEY is missing or invalid in server/.env (generate it with: openssl rand -hex 32)",
-    );
-    process.exit(1);
-  }
-  console.log("LinkedIn: direct connection (LinkedIn API)");
-} else {
+// LinkedIn and Facebook fall back to Zernio silently when their variables are
+// missing: say which one is in use, and catch a bad encryption key before
+// anyone goes through a consent screen for nothing.
+const direct = [
+  {
+    name: "LinkedIn",
+    on: isLinkedInConfigured(),
+    vars: "LINKEDIN_CLIENT_ID, LINKEDIN_CLIENT_SECRET and LINKEDIN_REDIRECT_URI",
+  },
+  {
+    name: "Facebook",
+    on: isFacebookConfigured(),
+    vars: "FACEBOOK_APP_ID, FACEBOOK_APP_SECRET and FACEBOOK_REDIRECT_URI",
+  },
+];
+if (direct.some((d) => d.on) && !/^[0-9a-f]{64}$/i.test(process.env.TOKEN_ENCRYPTION_KEY || "")) {
+  console.error(
+    "TOKEN_ENCRYPTION_KEY is missing or invalid in server/.env (generate it with: openssl rand -hex 32)",
+  );
+  process.exit(1);
+}
+for (const d of direct) {
   console.log(
-    "LinkedIn: through Zernio (set LINKEDIN_CLIENT_ID, LINKEDIN_CLIENT_SECRET and LINKEDIN_REDIRECT_URI to connect directly)",
+    d.on
+      ? `${d.name}: direct connection (${d.name} API)`
+      : `${d.name}: through Zernio (set ${d.vars} to connect directly)`,
   );
 }
 

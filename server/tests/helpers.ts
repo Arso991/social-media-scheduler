@@ -45,6 +45,18 @@ export const createDirectLinkedInAccount = (
     ...overrides,
   });
 
+export const createDirectFacebookAccount = (user: any, overrides: Record<string, unknown> = {}) =>
+  Account.create({
+    user: user._id,
+    platform: "facebook",
+    handle: "Boutique Awa",
+    provider: "direct",
+    providerAccountId: `page-${++counter}`,
+    accessToken: encryptToken("page-access-token"),
+    status: "connected",
+    ...overrides,
+  });
+
 export const createPost = (user: any, overrides: Record<string, unknown> = {}) =>
   Post.create({
     user: user._id,

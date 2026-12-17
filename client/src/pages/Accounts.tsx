@@ -4,6 +4,7 @@ import { PlusIcon } from "lucide-react";
 import AccountList from "../components/AccountList";
 import type { Account } from "../types/types";
 import PlatformPickerModal from "../components/PlatformPickerModal";
+import FacebookPagePicker from "../components/FacebookPagePicker";
 import { toast } from "react-hot-toast";
 import api from "../api/axios";
 import { useTranslation } from "react-i18next";
@@ -12,6 +13,8 @@ const Accounts = () => {
   const [accounts, setAccounts] = useState<Account[]>([]);
   const [connecting, setConnecting] = useState<string | null>(null);
   const [showPlatformPicker, setshowPlatformPicker] = useState(false);
+  // Back from Facebook with several Pages: the user picks one
+  const [facebookPages, setFacebookPages] = useState<string | null>(null);
   const { t } = useTranslation();
   const platformName = (id: string) =>
     PLATFORMS.find((p) => p.id === id)?.name || id;
@@ -54,11 +57,15 @@ const Accounts = () => {
     const connectedUsername = params.get("username");
     const syncNeeded = params.get("sync") === "true";
     const errorMsg = params.get("error");
+    const pendingPages = params.get("facebookPages");
 
     window.history.replaceState({}, document.title, window.location.pathname);
 
     queueMicrotask(() => {
-      if (connectedPlatform) {
+      if (pendingPages) {
+        setFacebookPages(pendingPages);
+        fetchAccounts();
+      } else if (connectedPlatform) {
         const platform = platformName(connectedPlatform);
         const message = connectedUsername
           ? t("accounts.connectedAs", { platform, handle: connectedUsername })
@@ -154,6 +161,18 @@ const Accounts = () => {
           connecting={connecting}
           onClose={() => setshowPlatformPicker(false)}
           onConnect={handleConnect}
+        />
+      )}
+
+      {facebookPages && (
+        <FacebookPagePicker
+          pendingId={facebookPages}
+          onClose={() => setFacebookPages(null)}
+          onConnected={(account) => {
+            setFacebookPages(null);
+            toast.success(t("accounts.connectedAs", { platform: platformName("facebook"), handle: account.handle }));
+            fetchAccounts();
+          }}
         />
       )}
 
