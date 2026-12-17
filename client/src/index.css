@@ -6,6 +6,22 @@
     --color-text: #111111;
     --font-sans: "Outfit", sans-serif;
     --font-serif: "Urbanist", sans-serif;
+
+    /* Calenpost blue: a light azure ramp in OKLCH (hue 250), every step in
+       the sRGB gamut. Light steps (50-500) carry the colour: tints, glows,
+       accents in large type (500: 3.1:1 on white). Text and filled actions
+       start at 600: white on 600 is 4.6:1, on 700 6:1; 700 on 50 is 5.6:1. */
+    --color-brand-50: oklch(97.5% 0.012 250);
+    --color-brand-100: oklch(94.8% 0.026 250);
+    --color-brand-200: oklch(90% 0.05 250);
+    --color-brand-300: oklch(83% 0.085 250);
+    --color-brand-400: oklch(74% 0.125 250);
+    --color-brand-500: oklch(66% 0.15 250);
+    --color-brand-600: oklch(56% 0.155 250);
+    --color-brand-700: oklch(50% 0.14 250);
+    --color-brand-800: oklch(42% 0.11 250);
+    --color-brand-900: oklch(34% 0.08 250);
+    --color-brand-950: oklch(25% 0.055 250);
 }
 
 * {
@@ -42,4 +58,285 @@ button {
 }
 ::-webkit-scrollbar-thumb:hover {
     background: #bbb;
+}
+
+/* ── Browser surfaces ─────────────────────────────────────────────── */
+::selection {
+    background: rgb(65 154 237 / 0.18);
+}
+a:focus-visible,
+button:focus-visible {
+    outline: 2px solid var(--color-brand-600);
+    outline-offset: 2px;
+}
+
+/* ── Landing motion ───────────────────────────────────────────────────
+   Everything is visible by default: animations only start from a state
+   that JavaScript or the keyframes put in place, and the reduced-motion
+   block at the end keeps colour and state changes but drops movement. */
+:root {
+    --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+/* Hero entrance, once, in sequence (--d: delay) */
+@keyframes rise-in {
+    from {
+        opacity: 0;
+        transform: translateY(18px);
+        filter: blur(6px);
+    }
+}
+.rise-in {
+    animation: rise-in 700ms var(--ease-out) var(--d, 0ms) both;
+}
+/* App pages: a short, quiet arrival. Fill "backwards" only, so no transform
+   stays on the wrapper afterwards (it would trap the fixed-position modals). */
+@keyframes page-in {
+    from {
+        opacity: 0;
+        transform: translateY(6px);
+    }
+}
+.page-in {
+    animation: page-in 320ms var(--ease-out) backwards;
+}
+@media (prefers-reduced-motion: reduce) {
+    .page-in {
+        animation-name: fade-only;
+    }
+}
+@keyframes mock-in {
+    from {
+        opacity: 0;
+        transform: perspective(1400px) translateY(48px) rotateX(14deg);
+    }
+}
+.mock-in {
+    animation: mock-in 1000ms var(--ease-out) 350ms both;
+}
+
+/* The red glow that follows the mouse, behind the page's content */
+.cursor-glow {
+    position: fixed;
+    top: 0;
+    left: 0;
+    z-index: -1;
+    width: 640px;
+    height: 640px;
+    border-radius: 9999px;
+    pointer-events: none;
+    background: radial-gradient(circle, rgb(65 154 237 / 0.13) 0%, rgb(65 154 237 / 0.05) 35%, transparent 70%);
+    transform: translate3d(calc(var(--glow-x, -999px) - 320px), calc(var(--glow-y, -999px) - 320px), 0);
+    opacity: 0;
+    transition: opacity 500ms ease;
+}
+[data-glow="on"] > .cursor-glow {
+    opacity: 1;
+}
+
+/* The same light inside a dark panel, which would hide the one behind the
+   page. A fixed background places the gradient in viewport coordinates,
+   like the pointer's. */
+.ink-glow {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    background: radial-gradient(420px circle at var(--glow-x, -999px) var(--glow-y, -999px), rgb(65 154 237 / 0.3), transparent 70%) fixed;
+    opacity: 0;
+    transition: opacity 500ms ease;
+}
+[data-glow="on"] .ink-glow {
+    opacity: 1;
+}
+
+/* Cards: a light that follows the pointer inside, and a blue edge near it (no lift, no shadow) */
+.spotlight-card {
+    position: relative;
+    isolation: isolate;
+    transition: border-color 300ms ease;
+}
+.spotlight-card::before,
+.spotlight-card::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 300ms ease;
+}
+.spotlight-card::before {
+    z-index: -1;
+    background: radial-gradient(260px circle at var(--mx, 50%) var(--my, 50%), rgb(65 154 237 / 0.07), transparent 70%);
+}
+.spotlight-card::after {
+    padding: 1px;
+    background: radial-gradient(200px circle at var(--mx, 50%) var(--my, 50%), rgb(65 154 237 / 0.55), transparent 70%);
+    -webkit-mask:
+        linear-gradient(#000 0 0) content-box,
+        linear-gradient(#000 0 0);
+    -webkit-mask-composite: xor;
+    mask-composite: exclude;
+}
+.spotlight-card:hover::before,
+.spotlight-card:hover::after {
+    opacity: 1;
+}
+.spotlight-card .card-icon {
+    transition:
+        transform 300ms var(--ease-out),
+        background-color 200ms ease,
+        color 200ms ease;
+}
+.spotlight-card:hover .card-icon {
+    transform: rotate(-6deg) scale(1.06);
+    background-color: var(--color-brand-600);
+    color: #fff;
+}
+
+/* A frame that leans toward the pointer (--rx/--ry set by JavaScript) */
+.tilt-surface {
+    transform: perspective(1400px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg));
+    transition: transform 400ms var(--ease-out);
+}
+
+/* Arrows nudge forward on their button's hover */
+.nudge-arrow {
+    transition: transform 200ms var(--ease-out);
+}
+:hover > .nudge-arrow {
+    transform: translateX(3px);
+}
+
+/* Groups revealed on scroll. Children are only hidden once JavaScript has
+   marked the group "pending", so a failed script never hides anything. */
+[data-reveal="pending"] > * {
+    opacity: 0;
+    transform: translateY(16px);
+}
+[data-reveal="done"] > * {
+    transition:
+        opacity 600ms var(--ease-out),
+        transform 600ms var(--ease-out);
+    transition-delay: calc(min(var(--i, 0), 6) * 70ms);
+}
+
+/* The line joining the "how it works" steps draws itself */
+.steps-line {
+    transform-origin: top;
+    transform: scaleY(1);
+    transition: transform 1100ms var(--ease-out) 150ms;
+}
+[data-reveal="pending"] > .steps-line {
+    transform: scaleY(0);
+}
+
+.steps-line-x {
+    transform-origin: left;
+    transform: scaleX(1);
+    transition: transform 1100ms var(--ease-out) 150ms;
+}
+[data-reveal="pending"] > .steps-line-x {
+    transform: scaleX(0);
+}
+
+/* Live post in the hero: the countdown to publication */
+@keyframes countdown {
+    from {
+        transform: scaleX(0);
+    }
+}
+.countdown-bar {
+    transform-origin: left;
+    animation: countdown var(--duration, 3600ms) linear both;
+}
+@keyframes tick-up {
+    from {
+        opacity: 0;
+        transform: translateY(60%);
+    }
+}
+.tick-up {
+    display: inline-block;
+    animation: tick-up 450ms var(--ease-out) both;
+}
+@keyframes pop-in {
+    from {
+        opacity: 0;
+        transform: scale(0.85);
+    }
+}
+.pop-in {
+    animation: pop-in 300ms var(--ease-out) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .rise-in,
+    .mock-in,
+    .tick-up,
+    .pop-in {
+        animation-name: fade-only;
+        animation-duration: 300ms;
+    }
+    .countdown-bar {
+        animation: none;
+    }
+    .tilt-surface,
+    .spotlight-card:hover .card-icon,
+    :hover > .nudge-arrow {
+        transform: none;
+    }
+    [data-reveal="pending"] > * {
+        transform: none;
+    }
+    .steps-line,
+    .steps-line-x,
+    [data-reveal="pending"] > .steps-line,
+    [data-reveal="pending"] > .steps-line-x {
+        transform: none;
+        transition: none;
+    }
+}
+@keyframes fade-only {
+    from {
+        opacity: 0;
+    }
+}
+
+/* The week in the "publishing" card: posts land on their day in turn */
+@keyframes chip-in {
+    from {
+        opacity: 0;
+        transform: translateY(-8px) scale(0.92);
+    }
+}
+[data-reveal="done"] .week-chip {
+    animation: chip-in 500ms var(--ease-out) both;
+    animation-delay: calc(400ms + var(--i, 0) * 120ms);
+}
+@media (prefers-reduced-motion: reduce) {
+    [data-reveal="done"] .week-chip {
+        animation-name: fade-only;
+    }
+}
+
+/* The closing panel's posts float gently, each on its own beat */
+@keyframes float {
+    50% {
+        translate: 0 -6px;
+    }
+}
+.float-card {
+    animation: float 6s ease-in-out infinite;
+    animation-delay: calc(var(--i, 0) * -2s);
+    transition: background-color 300ms ease, border-color 300ms ease;
+}
+.float-card:hover {
+    background-color: rgb(255 255 255 / 0.1);
+    border-color: rgb(255 255 255 / 0.2);
+}
+@media (prefers-reduced-motion: reduce) {
+    .float-card {
+        animation: none;
+    }
 }

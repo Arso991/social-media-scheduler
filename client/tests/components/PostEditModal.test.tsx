@@ -1,0 +1,74 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { Route } from "react-router-dom";
+import { screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import PostEditModal from "../../src/components/PostEditModal";
+import api from "../../src/api/axios";
+import type { Post } from "../../src/types/types";
+import { logIn, renderAt } from "../render";
+
+vi.mock("../../src/api/axios", () => ({
+  default: { get: vi.fn(), post: vi.fn(), patch: vi.fn(), delete: vi.fn(), defaults: { headers: { common: {} } } },
+}));
+
+const tomorrow = new Date(Date.now() + 86_400_000);
+const post = {
+  _id: "p1",
+  content: "Post sans image",
+  platforms: ["linkedin"],
+  status: "scheduled",
+  scheduledFor: tomorrow.toISOString(),
+  createdAt: new Date().toISOString(),
+} as unknown as Post;
+const STORED = "https://res.cloudinary.com/x/image/upload/v1/ai-generations/a.jpg";
+
+describe("PostEditModal", () => {
+  beforeEach(() => {
+    logIn();
+    vi.mocked(api.get).mockReset().mockImplementation(async (url: string) => ({
+      data: url === "/api/images/options" ? { stock: true, ai: true } : [],
+    }));
+    vi.mocked(api.post).mockReset().mockResolvedValue({ data: { mediaUrl: STORED, mediaType: "image" } });
+    vi.mocked(api.patch).mockReset().mockResolvedValue({ data: { ...post, mediaUrl: STORED, mediaType: "image" } });
+  });
+
+  it("adds an AI image to a post without saving or closing it, then saves with the image", async () => {
+    const onSaved = vi.fn();
+    const onClose = vi.fn();
+    renderAt(
+      "/",
+      <Route path="/" element={<PostEditModal post={post} onClose={onClose} onSaved={onSaved} onDeleted={() => {}} />} />,
+    );
+
+    await userEvent.click(screen.getByRole("button", { name: "Ajouter une image" }));
+    const picker = await screen.findByRole("dialog", { name: "Choisir une image" });
+    await userEvent.click(await within(picker).findByRole("tab", { name: "Image créée par l'IA" }));
+    await userEvent.type(within(picker).getByLabelText("Décrivez l'image"), "Un foulard en wax");
+    await userEvent.click(within(picker).getByRole("button", { name: "Créer l'image" }));
+
+    // The picker closes with the image; the post itself is untouched so far
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Choisir une image" })).not.toBeInTheDocument());
+    expect(api.post).toHaveBeenCalledWith("/api/images/generate", { prompt: "Un foulard en wax" });
+    expect(api.patch).not.toHaveBeenCalled();
+    expect(onSaved).not.toHaveBeenCalled();
+    expect(screen.getByRole("img", { name: "Image du post" })).toHaveAttribute("src", STORED);
+
+    await userEvent.click(screen.getByRole("button", { name: "Enregistrer" }));
+    await waitFor(() => expect(onSaved).toHaveBeenCalled());
+    expect(vi.mocked(api.patch).mock.calls[0][1]).toMatchObject({ mediaUrl: STORED });
+  });
+
+  it("searches free photos without saving the post", async () => {
+    renderAt(
+      "/",
+      <Route path="/" element={<PostEditModal post={post} onClose={() => {}} onSaved={() => {}} onDeleted={() => {}} />} />,
+    );
+    await userEvent.click(screen.getByRole("button", { name: "Ajouter une image" }));
+    const picker = await screen.findByRole("dialog", { name: "Choisir une image" });
+    await userEvent.type(await within(picker).findByRole("searchbox"), "café{Enter}");
+
+    await waitFor(() => expect(api.get).toHaveBeenCalledWith("/api/images/search", { params: { q: "café" } }));
+    expect(api.patch).not.toHaveBeenCalled();
+    expect(screen.getByRole("dialog", { name: "Choisir une image" })).toBeInTheDocument();
+  });
+});

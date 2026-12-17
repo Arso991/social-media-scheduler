@@ -1,0 +1,5 @@
+{
+  "watch": [".", ".env"],
+  "ext": "ts,json",
+  "ignore": ["tests/", "dist/", "node_modules/"]
+}

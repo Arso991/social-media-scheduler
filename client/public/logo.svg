@@ -1,11 +1,16 @@
-
-      <svg data-logo="logo" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 42 41">
-        <g id="logogram" transform="
-    translate(0, 0)
-    rotate(0 20.5 20.5)
-    
-  "><path fill-rule="evenodd" clip-rule="evenodd" d="M20.9053 40.0799C31.951 40.0799 40.9053 31.1256 40.9053 20.0799C40.9053 9.03427 31.951 0.0799561 20.9053 0.0799561C9.85956 0.0799561 0.905273 9.03427 0.905273 20.0799C0.905273 31.1256 9.85956 40.0799 20.9053 40.0799ZM27.1446 9.3968C27.4483 8.31801 26.4014 7.68008 25.4453 8.36125L12.0984 17.8695C11.0615 18.6082 11.2246 20.0799 12.3434 20.0799H15.858V20.0527H22.7078L17.1265 22.022L14.666 30.7631C14.3623 31.8419 15.4091 32.4798 16.3653 31.7986L29.7122 22.2904C30.7491 21.5517 30.5859 20.0799 29.4672 20.0799H24.1374L27.1446 9.3968Z" fill="#F15757"/></g>
-        <g id="logotype" transform=""></g>
-        
-      </svg>
-    
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" fill="none">
+  <title>Calenpost</title>
+  <!-- A calendar page (the schedule) whose loop arrow (the automation)
+       leaves through the side (the publication). -->
+  <rect x="3" y="7" width="36" height="37" rx="6" fill="#3E97EA"/>
+  <path d="M3 13a6 6 0 0 1 6-6h24a6 6 0 0 1 6 6v4H3z" fill="#0F172A"/>
+  <rect x="11" y="3" width="4" height="9" rx="2" fill="#0F172A"/>
+  <rect x="27" y="3" width="4" height="9" rx="2" fill="#0F172A"/>
+  <g fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <!-- A white edge where the arrow leaves the page, so it shows on dark grounds -->
+    <clipPath id="outside"><rect x="39" y="0" width="9" height="48"/></clipPath>
+    <path clip-path="url(#outside)" d="M21 35.5h20M37 30l7 5.5-7 5.5" stroke="#FFFFFF" stroke-width="8"/>
+    <path d="M28.5 25.5A8.5 8.5 0 1 0 21 35.5" stroke="#0F172A" stroke-width="4.2"/>
+    <path d="M21 35.5h20M37 30l7 5.5-7 5.5" stroke="#0F172A" stroke-width="4.2"/>
+  </g>
+</svg>

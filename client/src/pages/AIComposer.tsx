@@ -1,0 +1,402 @@
+import { useEffect, useState } from "react";
+import { PLATFORMS, TONES } from "../assets/assets";
+import TonePicker from "../components/TonePicker";
+import MediaField from "../components/MediaField";
+import AIQuota from "../components/AIQuota";
+import { isExhausted, useAIUsage } from "../hooks/useAIUsage";
+import type { Post } from "../types/types";
+import {
+  ArrowRightIcon,
+  CalendarIcon,
+  ClockIcon,
+  HistoryIcon,
+  Loader2Icon,
+  TimerIcon,
+  Wand2Icon,
+  XIcon,
+} from "lucide-react";
+import api from "../api/axios";
+import { toast } from "react-hot-toast";
+import { useTranslation } from "react-i18next";
+import { formatDateTime } from "../i18n/format";
+
+// Sent to the server as is; the labels come from the translations.
+const AIComposer = () => {
+  const { t } = useTranslation();
+  const [prompt, setPrompt] = useState("");
+  const [tone, setTone] = useState(TONES[0]);
+  const [generateImage, setGenerateImage] = useState(true);
+  const [loading, setLoading] = useState(false);
+  const [generations, setGenerations] = useState<Post[]>([]);
+
+  //Scheduling state
+  const [activeGeneration, setActiveGeneration] = useState<Post | null>(null);
+  const [selectedPlatforms, setSelectedPlatforms] = useState<string[]>([]);
+  const [scheduledDate, setScheduledDate] = useState("");
+  const [scheduledTime, setScheduledTime] = useState("");
+  const [scheduling, setScheduling] = useState(false);
+  const [usageKey, setUsageKey] = useState(0);
+  const usage = useAIUsage(usageKey);
+  const noMoreText = isExhausted(usage, "text");
+
+  useEffect(() => {
+    const fetchGenerations = async () => {
+      try {
+        const { data } = await api.get("/api/posts/generations");
+        setGenerations(data);
+      } catch (error) {
+        const loginError = error as {
+          response?: { data?: { message?: string } };
+          message?: string;
+        };
+        toast.error(
+          loginError.response?.data?.message || loginError.message || "",
+        );
+      }
+    };
+
+    fetchGenerations();
+  }, []);
+
+  const handleGenerate = async () => {
+    if (!prompt) {
+      toast.error(t("composer.errors.emptyPrompt"));
+      return;
+    }
+    if (!tone.trim()) {
+      toast.error(t("composer.errors.emptyTone"));
+      return;
+    }
+
+    setLoading(true);
+
+    try {
+      const { data } = await api.post("/api/posts/generate", {
+        prompt,
+        tone,
+        generateImage,
+      });
+      setGenerations([data, ...generations]);
+      setActiveGeneration(data);
+      toast.success(t("composer.generated"));
+      if (data.imageError) toast.error(data.imageError, { duration: 6000 });
+    } catch (error) {
+      const loginError = error as {
+        response?: { data?: { message?: string } };
+        message?: string;
+      };
+      toast.error(
+        loginError.response?.data?.message || loginError.message || "",
+      );
+    } finally {
+      setLoading(false);
+      setUsageKey((n) => n + 1);
+    }
+  };
+
+  const handleSchedule = async () => {
+    if (!activeGeneration) return;
+
+    if (selectedPlatforms.length === 0) {
+      toast.error(t("scheduler.errors.selectPlatform"));
+      return;
+    }
+
+    if (!scheduledDate || !scheduledTime) {
+      toast.error(t("scheduler.errors.selectDateTime"));
+      return;
+    }
+
+    const scheduledFor = new Date(
+      `${scheduledDate}T${scheduledTime}`,
+    ).toISOString();
+    setScheduling(true);
+
+    try {
+      await api.post("/api/posts", {
+        content: activeGeneration.content,
+        mediaUrl: activeGeneration.mediaUrl || undefined,
+        mediaType: activeGeneration.mediaUrl ? activeGeneration.mediaType : undefined,
+        platforms: selectedPlatforms,
+        scheduledFor,
+        status: "scheduled",
+      });
+      toast.success(t("composer.scheduled"));
+      setActiveGeneration(null);
+      setSelectedPlatforms([]);
+      setScheduledDate("");
+      setScheduledTime("");
+    } catch (error) {
+      const loginError = error as {
+        response?: { data?: { message?: string } };
+        message?: string;
+      };
+      toast.error(
+        loginError.response?.data?.message || t("composer.errors.scheduleFailed"),
+      );
+    } finally {
+      setScheduling(false);
+    }
+  };
+
+  return (
+    <div className="max-w-4xl mx-auto space-y-12 pb-20 animate-in fade-in duration-700">
+      {/* Input section */}
+      <div className="space-y-6 text-center mb-6">
+        <h1 className="text-3xl text-slate-700 tracking-tight">
+          {t("composer.title")}
+        </h1>
+        <div className="relative group mt-12">
+          <textarea
+            aria-label={t("composer.title")}
+            className="w-full p-6 bg-white border border-slate-300 rounded-xl text-slate-900 placeholder-slate-400 outline-none
+          focus:border-slate-400 transition resize-none h-40"
+            placeholder={t("composer.placeholder")}
+            value={prompt}
+            onChange={(e) => setPrompt(e.target.value)}
+          />
+          <div className="absolute bottom-4 right-2.5 flex items-center gap-3 text-sm">
+            <button
+              onClick={() => setGenerateImage(!generateImage)}
+              aria-pressed={generateImage}
+              className="flex items-center gap-3 bg-brand-50 py-2 px-3 rounded-lg"
+            >
+              <span>{t("composer.aiImage")}</span>
+              <div
+                className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full transition-colors duration-200 ease-in-out focus:outline-none
+                ${generateImage ? "bg-brand-500" : "bg-slate-200"}`}
+              >
+                <span
+                  className={`pointer-events-none size-4 transform translate-y-0.5 rounded-full bg-white transition 
+                  ${generateImage ? "translate-x-4.5" : "translate-x-0.5"}`}
+                ></span>
+              </div>
+            </button>
+
+            <button
+              onClick={handleGenerate}
+              disabled={loading || noMoreText}
+              className="bg-brand-600 hover:bg-brand-700 text-white flex items-center gap-2 px-4 py-2 rounded-lg disabled:opacity-60"
+            >
+              {loading ? (
+                <>
+                  <Loader2Icon className="size-4 animate-spin" />
+                  <span>{t("composer.generating")}</span>
+                </>
+              ) : (
+                <>
+                  {t("composer.generate")}
+                  <ArrowRightIcon className="size-4" />
+                </>
+              )}
+            </button>
+          </div>
+        </div>
+
+        <div className="flex justify-center">
+          <TonePicker value={tone} onChange={setTone} />
+        </div>
+        <p className="text-xs text-slate-400">{t("composer.languageHint")}</p>
+        <AIQuota usage={usage} kinds={generateImage ? ["text", "image"] : ["text"]} />
+      </div>
+      {/* AI Generated Posts */}
+      <div className="space-y-6 pt-12 border-t border-slate-100">
+        <div className="flex items-center justify-between text-slate-600">
+          <div className="flex items-center gap-2">
+            <HistoryIcon className="size-5" />
+            <h2 className="text-xl">{t("composer.recent")}</h2>
+          </div>
+          <span>{t("composer.total", { count: generations.length })}</span>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+          {generations.map((gen) => (
+            <div
+              key={gen._id}
+              className="group bg-white rounded-2xl border border-slate-100 p-5 hover:border-brand-200 transition-all relative overflow-hidden"
+            >
+              <div className="flex flex-col h-full space-y-4">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs text-slate-500 tabular-nums">
+                    {formatDateTime(gen.createdAt)}
+                  </span>
+                  <span className="text-xs text-brand-700 bg-brand-50 px-2 py-0.5 rounded-full">
+                    {t(`composer.tones.${gen.tone?.toLowerCase()}`, {
+                      defaultValue: gen.tone,
+                    })}
+                  </span>
+                </div>
+
+                <p className="text-sm text-slate-600 line-clamp-3 leading-relaxed flex-1">
+                  {gen.content}
+                </p>
+
+                {gen.mediaUrl && (
+                  <div className="rounded-xl overflow-hidden border border-slate-50 bg-slate-50">
+                    <img
+                      src={gen.mediaUrl}
+                      alt={t("composer.generatedImage")}
+                      className="w-full aspect-video object-cover opacity-90 group-hover:opacity-100 transition-opacity"
+                    />
+                  </div>
+                )}
+
+                <div className="flex items-center gap-2 pt-2">
+                  <button
+                    onClick={() => setActiveGeneration(gen)}
+                    className="flex-1 bg-slate-100 hover:bg-brand-600 hover:text-white text-slate-600 text-xs py-2.5 rounded-lg transition-all"
+                  >
+                    {t("composer.schedule")}
+                  </button>
+                </div>
+              </div>
+            </div>
+          ))}
+
+          {generations.length === 0 && (
+            <div className="col-span-full py-20 text-center space-y-2">
+              <div className="size-12 bg-slate-50 rounded-2xl flex items-center justify-center mx-auto text-slate-300">
+                <Wand2Icon className="size-6" />
+              </div>
+              <p className="text-slate-400 text-sm">
+                {t("composer.empty")}
+              </p>
+            </div>
+          )}
+        </div>
+      </div>
+      {/* Scheduler Modal */}
+      {activeGeneration && (
+        <div className="fixed inset-0 min-h-screen z-50 flex items-center justify-center p-4 bg-slate-900/40 backdrop-blur-md animate-in fade-in duration-300">
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="schedule-generation-title"
+            className="bg-white rounded-xl shadow-2xl w-full max-w-2xl border border-slate-100 overflow-hidden flex flex-col max-h-[90vh]"
+          >
+            <div className="flex items-center justify-between px-8 py-4 border-b border-slate-100 bg-slate-50/30">
+              <h3 id="schedule-generation-title" className="text-slate-900">{t("composer.modal.title")}</h3>
+              <button
+                onClick={() => setActiveGeneration(null)}
+                aria-label={t("common.close")}
+                className="p-2 rounded-full hover:bg-slate-100 text-slate-400 transition-colors"
+              >
+                <XIcon className="size-5" />
+              </button>
+            </div>
+
+            <div className="flex-1 overflow-y-auto p-8 space-y-4">
+              <div className="bg-slate-50 rounded-2xl p-6 border border-slate-100 space-y-4">
+                <p className="text-slate-800 text-sm leading-relaxed whitespace-pre-wrap">
+                  {activeGeneration.prompt}
+                </p>
+              </div>
+            </div>
+
+            <div className="flex-1 overflow-y-auto p-8 space-y-4">
+              <div className="bg-slate-50 rounded-2xl p-6 border border-slate-100 space-y-4">
+                <p className="text-slate-800 text-sm leading-relaxed whitespace-pre-wrap">
+                  {activeGeneration.content}
+                </p>
+                <MediaField
+                  mediaUrl={activeGeneration.mediaUrl || null}
+                  mediaType={activeGeneration.mediaType}
+                  query={activeGeneration.imageKeywords}
+                  prompt={activeGeneration.imagePrompt}
+                  onChange={(image) =>
+                    setActiveGeneration({
+                      ...activeGeneration,
+                      mediaUrl: image?.mediaUrl ?? "",
+                      mediaType: image?.mediaType ?? null,
+                    })
+                  }
+                />
+              </div>
+            </div>
+
+            <div className="p-8 bg-slate-50/50 border-t border-slate-50 space-y-8">
+              {/* Options */}
+              <div className="space-y-6">
+                <div>
+                  <span className="block text-xs text-slate-600 uppercase tracking-widest mb-4">
+                    {t("composer.modal.channels")}
+                  </span>
+                  <div className="flex flex-wrap gap-3">
+                    {PLATFORMS.map((p) => {
+                      const active = selectedPlatforms.includes(p.id);
+
+                      return (
+                        <button
+                          key={p.id}
+                          type="button"
+                          aria-label={p.name}
+                          aria-pressed={active}
+                          onClick={() =>
+                            setSelectedPlatforms((prev) =>
+                              prev.includes(p.id)
+                                ? prev.filter((x) => x !== p.id)
+                                : [...prev, p.id],
+                            )
+                          }
+                          className={`p-2.5 rounded-md border text-xs
+                      ${
+                        active
+                          ? "bg-brand-600 text-white"
+                          : "bg-white border-slate-200 text-slate-400 hover:border-slate-300"
+                      }`}
+                        >
+                          <p.icon className="size-4.5" />
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div className="relative">
+                    <CalendarIcon className="size-4 absolute left-4 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-auto" />
+                    <input
+                      type="date"
+                      aria-label={t("scheduler.date")}
+                      required
+                      className="w-full pl-11 pr-4 py-3 bg-slate-50 border border-slate-100 rounded-md text-slate-900 text-sm focus:outline-none transition-all"
+                      value={scheduledDate}
+                      onChange={(e) => setScheduledDate(e.target.value)}
+                    />
+                  </div>
+
+                  <div className="relative">
+                    <ClockIcon className="size-4 absolute left-4 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-auto" />
+                    <input
+                      type="time"
+                      aria-label={t("scheduler.time")}
+                      required
+                      className="w-full pl-11 pr-4 py-3 bg-slate-50 border border-slate-100 rounded-md text-slate-900 text-sm focus:outline-none transition-all"
+                      value={scheduledTime}
+                      onChange={(e) => setScheduledTime(e.target.value)}
+                    />
+                  </div>
+                </div>
+              </div>
+
+              <button
+                onClick={handleSchedule}
+                disabled={scheduling}
+                className="w-full flex items-center justify-center gap-2 py-3 bg-slate-200 text-slate-700 hover:bg-brand-600 transition hover:text-white rounded-md"
+              >
+                {scheduling ? (
+                  <Loader2Icon className="size-4 animate-spin" />
+                ) : (
+                  <TimerIcon className="size-4" />
+                )}
+                {t("composer.modal.submit")}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};
+
+export default AIComposer;
