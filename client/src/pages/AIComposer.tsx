@@ -1,14 +1,17 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { PLATFORMS, TONES } from "../assets/assets";
 import TonePicker from "../components/TonePicker";
 import MediaField from "../components/MediaField";
 import AIQuota from "../components/AIQuota";
+import DateTimeField from "../components/DateTimeField";
+import VariantEditor, { type VariantValue } from "../components/VariantEditor";
 import { isExhausted, useAIUsage } from "../hooks/useAIUsage";
 import type { Post } from "../types/types";
+import { useAvailablePlatforms } from "../hooks/useAvailablePlatforms";
+import NoNetworkHint from "../components/NoNetworkHint";
+import { sameVariants } from "../utils/variants";
 import {
   ArrowRightIcon,
-  CalendarIcon,
-  ClockIcon,
   HistoryIcon,
   Loader2Icon,
   TimerIcon,
@@ -23,6 +26,9 @@ import { Link } from "react-router-dom";
 import { dayKey } from "../utils/calendar";
 import { STATUS_STYLES } from "../utils/postStatus";
 
+const draftChanged = (gen: Post, draft: VariantValue) =>
+  draft.content !== gen.content || !sameVariants(draft.variants, gen.variants);
+
 // Sent to the server as is; the labels come from the translations.
 const AIComposer = () => {
   const { t } = useTranslation();
@@ -32,8 +38,16 @@ const AIComposer = () => {
   const [loading, setLoading] = useState(false);
   const [generations, setGenerations] = useState<Post[]>([]);
 
+  // Networks a version is written for: the connected ones until the user picks
+  // Only connected networks are offered
+  const available = useAvailablePlatforms();
+  const [networks, setNetworks] = useState<string[] | null>(null);
+  const chosenNetworks = (networks ?? available.connected).filter((id) => available.connected.includes(id));
+
   //Scheduling state
   const [activeGeneration, setActiveGeneration] = useState<Post | null>(null);
+  // The texts as edited in the scheduling window
+  const [draft, setDraft] = useState<VariantValue>({ content: "", variants: {} });
   const [selectedPlatforms, setSelectedPlatforms] = useState<string[]>([]);
   const [scheduledDate, setScheduledDate] = useState("");
   const [scheduledTime, setScheduledTime] = useState("");
@@ -61,6 +75,45 @@ const AIComposer = () => {
     fetchGenerations();
   }, []);
 
+  const toggleNetwork = (id: string) =>
+    setNetworks(chosenNetworks.includes(id) ? chosenNetworks.filter((x) => x !== id) : [...chosenNetworks, id]);
+
+  const openGeneration = (gen: Post) => {
+    setActiveGeneration(gen);
+    setSelectedPlatforms((gen.platforms ?? []).filter((p) => available.connected.includes(p)));
+    setDraft({ content: gen.content, variants: gen.variants ?? {} });
+  };
+
+  // Leaving the page with the window open keeps the edits too
+  const pending = useRef<{ gen: Post; draft: VariantValue } | null>(null);
+  useEffect(() => {
+    pending.current = activeGeneration ? { gen: activeGeneration, draft } : null;
+  }, [activeGeneration, draft]);
+  useEffect(
+    () => () => {
+      const left = pending.current;
+      if (left && draftChanged(left.gen, left.draft)) {
+        api.patch(`/api/posts/generations/${left.gen._id}`, left.draft).catch(() => {});
+      }
+    },
+    [],
+  );
+
+  // Closing keeps the edits in the generation, for next time
+  const closeGeneration = async () => {
+    const gen = activeGeneration;
+    setActiveGeneration(null);
+    pending.current = null;
+    if (!gen || !draftChanged(gen, draft)) return;
+    try {
+      const { data } = await api.patch(`/api/posts/generations/${gen._id}`, draft);
+      setGenerations((list) => list.map((g) => (g._id === gen._id ? { ...g, ...data, post: g.post } : g)));
+    } catch (error) {
+      const saveError = error as { response?: { data?: { message?: string } } };
+      toast.error(saveError.response?.data?.message || t("composer.errors.saveFailed"));
+    }
+  };
+
   const handleGenerate = async () => {
     if (!prompt) {
       toast.error(t("composer.errors.emptyPrompt"));
@@ -78,9 +131,10 @@ const AIComposer = () => {
         prompt,
         tone,
         generateImage,
+        platforms: chosenNetworks,
       });
       setGenerations([data, ...generations]);
-      setActiveGeneration(data);
+      openGeneration(data);
       toast.success(t("composer.generated"));
       if (data.imageError) toast.error(data.imageError, { duration: 6000 });
     } catch (error) {
@@ -118,7 +172,11 @@ const AIComposer = () => {
     try {
       const { data: post } = await api.post("/api/posts", {
         generationId: activeGeneration._id,
-        content: activeGeneration.content,
+        content: draft.content,
+        // Each network gets the text shown in its tab
+        variants: Object.fromEntries(
+          selectedPlatforms.map((p) => [p, draft.variants[p] ?? draft.content]),
+        ),
         mediaUrl: activeGeneration.mediaUrl || undefined,
         mediaType: activeGeneration.mediaUrl ? activeGeneration.mediaType : undefined,
         platforms: selectedPlatforms,
@@ -182,7 +240,7 @@ const AIComposer = () => {
 
             <button
               onClick={handleGenerate}
-              disabled={loading || noMoreText}
+              disabled={loading || noMoreText || !available.loaded}
               className="bg-brand-600 hover:bg-brand-700 text-white flex items-center gap-2 px-4 py-2 rounded-lg disabled:opacity-60"
             >
               {loading ? (
@@ -199,6 +257,41 @@ const AIComposer = () => {
             </button>
           </div>
         </div>
+
+        <fieldset className="flex flex-col items-center gap-2">
+          <legend className="sr-only">{t("composer.networks")}</legend>
+          {available.platforms.length > 0 && (
+          <div className="flex flex-wrap items-center justify-center gap-2">
+            <span aria-hidden="true" className="text-sm text-slate-500">{t("composer.networks")}</span>
+            {available.platforms.map((p) => {
+              const active = chosenNetworks.includes(p.id);
+              return (
+                <button
+                  key={p.id}
+                  type="button"
+                  aria-label={p.name}
+                  aria-pressed={active}
+                  onClick={() => toggleNetwork(p.id)}
+                  className={`p-2.5 rounded-full border transition-all ${
+                    active
+                      ? "bg-brand-600 border-brand-600 text-white shadow-sm shadow-brand-200"
+                      : "bg-white border-slate-200 text-slate-400 hover:border-brand-300 hover:text-brand-600"
+                  }`}
+                >
+                  <p.icon className="size-4" />
+                </button>
+              );
+            })}
+          </div>
+          )}
+          {available.loaded && available.platforms.length === 0 ? (
+            <NoNetworkHint />
+          ) : (
+            <p className="text-xs text-slate-400">
+              {chosenNetworks.length ? t("composer.networksHint") : t("composer.networksNone")}
+            </p>
+          )}
+        </fieldset>
 
         <div className="flex justify-center">
           <TonePicker value={tone} onChange={setTone} />
@@ -243,6 +336,15 @@ const AIComposer = () => {
                   {shown.content}
                 </p>
 
+                {Object.keys(shown.variants ?? {}).length > 0 && (
+                  <p className="flex items-center gap-1.5 text-xs text-slate-500">
+                    <span>{t("composer.versions")}</span>
+                    {PLATFORMS.filter((p) => shown.variants?.[p.id]).map((p) => (
+                      <p.icon key={p.id} role="img" aria-label={p.name} className="size-3.5 text-brand-600" />
+                    ))}
+                  </p>
+                )}
+
                 {shown.mediaUrl && shown.mediaType !== "video" && (
                   <div className="rounded-xl overflow-hidden border border-slate-50 bg-slate-50">
                     <img
@@ -271,7 +373,7 @@ const AIComposer = () => {
                 ) : (
                 <div className="flex items-center gap-2 pt-2">
                   <button
-                    onClick={() => setActiveGeneration(gen)}
+                    onClick={() => openGeneration(gen)}
                     className="flex-1 bg-slate-100 hover:bg-brand-600 hover:text-white text-slate-600 text-xs py-2.5 rounded-lg transition-all"
                   >
                     {t("composer.schedule")}
@@ -307,7 +409,7 @@ const AIComposer = () => {
             <div className="flex items-center justify-between px-8 py-4 border-b border-slate-100 bg-slate-50/30">
               <h3 id="schedule-generation-title" className="text-slate-900">{t("composer.modal.title")}</h3>
               <button
-                onClick={() => setActiveGeneration(null)}
+                onClick={closeGeneration}
                 aria-label={t("common.close")}
                 className="p-2 rounded-full hover:bg-slate-100 text-slate-400 transition-colors"
               >
@@ -315,19 +417,24 @@ const AIComposer = () => {
               </button>
             </div>
 
-            <div className="flex-1 overflow-y-auto p-8 space-y-4">
-              <div className="bg-slate-50 rounded-2xl p-6 border border-slate-100 space-y-4">
-                <p className="text-slate-800 text-sm leading-relaxed whitespace-pre-wrap">
+            {/* One scroll for the whole window: the texts need room */}
+            <div className="flex-1 overflow-y-auto">
+            <div className="px-8 pt-6 space-y-4">
+              <div className="bg-slate-50 rounded-2xl px-5 py-4 border border-slate-100 space-y-4">
+                <p className="text-slate-500 text-sm leading-relaxed whitespace-pre-wrap">
                   {activeGeneration.prompt}
                 </p>
               </div>
             </div>
 
-            <div className="flex-1 overflow-y-auto p-8 space-y-4">
+            <div className="p-8 space-y-4">
               <div className="bg-slate-50 rounded-2xl p-6 border border-slate-100 space-y-4">
-                <p className="text-slate-800 text-sm leading-relaxed whitespace-pre-wrap">
-                  {activeGeneration.content}
-                </p>
+                <VariantEditor
+                  platforms={selectedPlatforms}
+                  content={draft.content}
+                  variants={draft.variants}
+                  onChange={setDraft}
+                />
                 <MediaField
                   mediaUrl={activeGeneration.mediaUrl || null}
                   mediaType={activeGeneration.mediaType}
@@ -352,7 +459,8 @@ const AIComposer = () => {
                     {t("composer.modal.channels")}
                   </span>
                   <div className="flex flex-wrap gap-3">
-                    {PLATFORMS.map((p) => {
+                    {available.loaded && available.platforms.length === 0 && <NoNetworkHint />}
+                    {available.platforms.map((p) => {
                       const active = selectedPlatforms.includes(p.id);
 
                       return (
@@ -382,31 +490,16 @@ const AIComposer = () => {
                   </div>
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <div className="relative">
-                    <CalendarIcon className="size-4 absolute left-4 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-auto" />
-                    <input
-                      type="date"
-                      aria-label={t("scheduler.date")}
-                      required
-                      className="w-full pl-11 pr-4 py-3 bg-slate-50 border border-slate-100 rounded-md text-slate-900 text-sm focus:outline-none transition-all"
-                      value={scheduledDate}
-                      onChange={(e) => setScheduledDate(e.target.value)}
-                    />
-                  </div>
-
-                  <div className="relative">
-                    <ClockIcon className="size-4 absolute left-4 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-auto" />
-                    <input
-                      type="time"
-                      aria-label={t("scheduler.time")}
-                      required
-                      className="w-full pl-11 pr-4 py-3 bg-slate-50 border border-slate-100 rounded-md text-slate-900 text-sm focus:outline-none transition-all"
-                      value={scheduledTime}
-                      onChange={(e) => setScheduledTime(e.target.value)}
-                    />
-                  </div>
-                </div>
+                <DateTimeField
+                  idPrefix="compose"
+                  label={t("dateField.when")}
+                  date={scheduledDate}
+                  time={scheduledTime}
+                  onChange={(d, h) => {
+                    setScheduledDate(d);
+                    setScheduledTime(h);
+                  }}
+                />
               </div>
 
               <button
@@ -421,6 +514,7 @@ const AIComposer = () => {
                 )}
                 {t("composer.modal.submit")}
               </button>
+            </div>
             </div>
           </div>
         </div>

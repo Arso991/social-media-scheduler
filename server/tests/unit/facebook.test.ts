@@ -126,6 +126,16 @@ describe("publishToFacebook", () => {
     });
   });
 
+  it("publishes the Facebook version of the text when there is one", async () => {
+    mockedAxios.post.mockResolvedValueOnce({ data: { id: "page-1_44" } });
+
+    await publishToFacebook(page, { content: "Principal", variants: { facebook: "Version Facebook" } });
+
+    expect(mockedAxios.post).toHaveBeenCalledWith(`${GRAPH}/page-1/feed`, null, {
+      params: { message: "Version Facebook", access_token: "page-token" },
+    });
+  });
+
   it("reports a revoked token as an auth error, like LinkedIn's", async () => {
     mockedAxios.post.mockRejectedValueOnce(graphError(190));
 

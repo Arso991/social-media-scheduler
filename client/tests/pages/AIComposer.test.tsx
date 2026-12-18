@@ -7,13 +7,17 @@ import api from "../../src/api/axios";
 import { logIn, renderAt } from "../render";
 
 vi.mock("../../src/api/axios", () => ({
-  default: { get: vi.fn(), post: vi.fn(), defaults: { headers: { common: {} } } },
+  default: { get: vi.fn(), post: vi.fn(), patch: vi.fn(), defaults: { headers: { common: {} } } },
 }));
 vi.mock("react-hot-toast", () => ({
   toast: { success: vi.fn(), error: vi.fn(), loading: vi.fn() },
 }));
 
 const routes = <Route path="/ai-composer" element={<AIComposer />} />;
+const CONNECTED = [
+  { _id: "a1", platform: "linkedin", status: "connected" },
+  { _id: "a2", platform: "twitter", status: "connected" },
+];
 const usage = (textUsed: number, imageUsed = 0) => ({
   resetsAt: "2026-12-18T00:00:00.000Z",
   text: { used: textUsed, limit: 20 },
@@ -102,7 +106,7 @@ describe("AI composer, once a generation is scheduled", () => {
 
   it("sends the generation with the post it schedules, then marks it scheduled", async () => {
     vi.mocked(api.get).mockReset().mockImplementation(async (url: string) => ({
-      data: url === "/api/usage" ? usage(0) : [generation],
+      data: url === "/api/usage" ? usage(0) : url === "/api/accounts" ? CONNECTED : [generation],
     }));
     vi.mocked(api.post).mockResolvedValue({
       data: { _id: "p1", content: generation.content, status: "scheduled", scheduledFor: "2026-12-18T09:00:00" },
@@ -121,3 +125,132 @@ describe("AI composer, once a generation is scheduled", () => {
   });
 });
 
+
+describe("AI composer, one version per network", () => {
+  const generation = {
+    _id: "g1",
+    prompt: "Café",
+    content: "Version LinkedIn",
+    platforms: ["linkedin", "twitter"],
+    variants: { linkedin: "Version LinkedIn", twitter: "Version X" },
+    tone: "Professional",
+    createdAt: "2026-12-17T10:00:00.000Z",
+  };
+
+  const mockGets = (generations: unknown[], accounts: unknown[] = CONNECTED) =>
+    vi.mocked(api.get).mockReset().mockImplementation(async (url: string) => ({
+      data: url === "/api/usage" ? usage(0) : url === "/api/accounts" ? accounts : generations,
+    }));
+
+  beforeEach(() => {
+    logIn();
+    vi.mocked(api.post).mockReset();
+    vi.mocked(api.patch).mockReset().mockImplementation(async (_url: string, body?: unknown) => ({
+      data: { ...generation, ...(body as object) },
+    }));
+  });
+
+  it("ticks the connected networks and asks a version for each", async () => {
+    mockGets([], [
+      { _id: "a1", platform: "linkedin", status: "connected" },
+      { _id: "a2", platform: "facebook", status: "disconnected" },
+    ]);
+    vi.mocked(api.post).mockResolvedValue({ data: { ...generation, platforms: ["linkedin"] } });
+    renderAt("/ai-composer", routes);
+
+    const networks = screen.getByRole("group", { name: "Une version pour" });
+    await waitFor(() =>
+      expect(within(networks).getByRole("button", { name: "LinkedIn" })).toHaveAttribute("aria-pressed", "true"),
+    );
+    // Not connected: not offered
+    expect(within(networks).queryByRole("button", { name: "Facebook" })).not.toBeInTheDocument();
+
+    await userEvent.type(screen.getByRole("textbox", { name: "Que créons-nous aujourd'hui ?" }), "Café");
+    await userEvent.click(screen.getByRole("button", { name: /Générer/ }));
+
+    expect(vi.mocked(api.post).mock.calls[0][1]).toMatchObject({ platforms: ["linkedin"] });
+  });
+
+  it("offers no network and points to the accounts page when none is connected", async () => {
+    mockGets([generation], []);
+    renderAt("/ai-composer", routes);
+
+    expect(await screen.findAllByRole("link", { name: "Connecter un réseau" })).toHaveLength(1);
+    await userEvent.click(screen.getByRole("button", { name: "Programmer" }));
+    const dialog = screen.getByRole("dialog", { name: "Programmer la génération" });
+    expect(within(dialog).queryByRole("button", { name: "LinkedIn" })).not.toBeInTheDocument();
+    expect(within(dialog).getByRole("link", { name: "Connecter un réseau" })).toHaveAttribute("href", "/accounts");
+  });
+
+  it("lets each version be edited before scheduling, and schedules the edited ones", async () => {
+    mockGets([generation]);
+    vi.mocked(api.post).mockResolvedValue({
+      data: { _id: "p1", content: "Version LinkedIn", status: "scheduled", scheduledFor: "2026-12-18T09:00:00" },
+    });
+    renderAt("/ai-composer", routes);
+
+    await userEvent.click(await screen.findByRole("button", { name: "Programmer" }));
+    const dialog = screen.getByRole("dialog", { name: "Programmer la génération" });
+    expect(within(dialog).getByRole("button", { name: "LinkedIn" })).toHaveAttribute("aria-pressed", "true");
+    await userEvent.click(within(dialog).getByRole("tab", { name: /Twitter \/ X/ }));
+    const box = within(dialog).getByRole("textbox", { name: "Texte pour Twitter / X" });
+    await userEvent.clear(box);
+    await userEvent.type(box, "Retouché");
+    await userEvent.type(within(dialog).getByLabelText("Date"), "2026-12-18");
+    await userEvent.type(within(dialog).getByLabelText("Heure"), "09:00");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Programmer le post" }));
+
+    await screen.findByRole("link", { name: "Voir dans le calendrier" });
+    expect(vi.mocked(api.post).mock.calls[0][1]).toMatchObject({
+      content: "Version LinkedIn",
+      platforms: ["linkedin", "twitter"],
+      variants: { linkedin: "Version LinkedIn", twitter: "Retouché" },
+    });
+  });
+
+  it("keeps the edits of a generation when its window is closed", async () => {
+    mockGets([generation]);
+    renderAt("/ai-composer", routes);
+
+    await userEvent.click(await screen.findByRole("button", { name: "Programmer" }));
+    let dialog = screen.getByRole("dialog", { name: "Programmer la génération" });
+    await userEvent.type(within(dialog).getByRole("textbox", { name: "Texte pour LinkedIn" }), " !");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Fermer" }));
+
+    await waitFor(() =>
+      expect(api.patch).toHaveBeenCalledWith("/api/posts/generations/g1", {
+        content: "Version LinkedIn",
+        variants: { linkedin: "Version LinkedIn !", twitter: "Version X" },
+      }),
+    );
+
+    await userEvent.click(screen.getByRole("button", { name: "Programmer" }));
+    dialog = screen.getByRole("dialog", { name: "Programmer la génération" });
+    expect(within(dialog).getByRole("textbox", { name: "Texte pour LinkedIn" })).toHaveValue("Version LinkedIn !");
+  });
+
+  it("keeps the edits when the page is left with the window open", async () => {
+    mockGets([generation]);
+    const { unmount } = renderAt("/ai-composer", routes);
+
+    await userEvent.click(await screen.findByRole("button", { name: "Programmer" }));
+    const dialog = screen.getByRole("dialog", { name: "Programmer la génération" });
+    await userEvent.type(within(dialog).getByRole("textbox", { name: "Texte pour LinkedIn" }), " !");
+    unmount();
+
+    expect(api.patch).toHaveBeenCalledWith("/api/posts/generations/g1", {
+      content: "Version LinkedIn",
+      variants: { linkedin: "Version LinkedIn !", twitter: "Version X" },
+    });
+  });
+
+  it("saves nothing when the window is closed unchanged", async () => {
+    mockGets([generation]);
+    renderAt("/ai-composer", routes);
+
+    await userEvent.click(await screen.findByRole("button", { name: "Programmer" }));
+    await userEvent.click(screen.getByRole("button", { name: "Fermer" }));
+
+    expect(api.patch).not.toHaveBeenCalled();
+  });
+});

@@ -2,6 +2,7 @@ import axios from "axios";
 import jwt from "jsonwebtoken";
 import { decryptToken } from "../../utils/tokenCrypto.js";
 import { ProviderAuthError } from "./errors.js";
+import { textFor } from "../variants.js";
 
 // Direct Instagram integration through "Instagram API with Unified Login",
 // the only setup Meta offers new apps: the user logs in with Instagram or
@@ -128,7 +129,7 @@ export const publishToInstagram = async (
 
   try {
     const { data: container } = await axios.post(`${graph()}/${igId}/media`, null, {
-      params: { image_url: instagramImageUrl(post.mediaUrl), caption: post.content, access_token: accessToken },
+      params: { image_url: instagramImageUrl(post.mediaUrl), caption: textFor(post, "instagram"), access_token: accessToken },
     });
 
     for (let attempt = 1; ; attempt++) {

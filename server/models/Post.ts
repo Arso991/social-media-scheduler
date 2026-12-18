@@ -4,6 +4,8 @@ const postSchema = new mongoose.Schema(
   {
     user: { type: mongoose.Schema.Types.ObjectId, ref: "User", required: true },
     content: { type: String, required: true },
+    // One text per network (see services/variants.ts); `content` is the fallback
+    variants: { type: Map, of: String },
     mediaUrl: { type: String },
     mediaType: { type: String, enum: ["image", "video"] },
     platforms: {

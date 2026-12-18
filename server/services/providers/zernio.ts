@@ -1,4 +1,5 @@
 import zernio from "../../config/zernio.js";
+import { textFor } from "../variants.js";
 
 // Publishes the post to every given account through Zernio in one call and
 // returns Zernio's post id.
@@ -14,10 +15,15 @@ export const publishWithZernio = async (post: any, accounts: any[]) => {
             ],
           }
         : {}),
-      platforms: accounts.map((acc) => ({
-        platform: acc.platform as any,
-        accountId: acc.zernioAccountId!,
-      })),
+      // One call for every network; each gets its own version when it has one
+      platforms: accounts.map((acc) => {
+        const text = textFor(post, acc.platform);
+        return {
+          platform: acc.platform as any,
+          accountId: acc.zernioAccountId!,
+          ...(text !== post.content ? { customContent: text } : {}),
+        };
+      }),
     },
   });
 

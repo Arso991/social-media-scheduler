@@ -105,3 +105,77 @@ describe("PostEditModal", () => {
     expect(vi.mocked(api.patch).mock.calls[1][1]).toMatchObject({ status: "scheduled" });
   });
 });
+
+describe("PostEditModal, one version per network", () => {
+  const withVersions = {
+    ...post,
+    platforms: ["linkedin", "facebook"],
+    variants: { linkedin: "Version LinkedIn", facebook: "Version Facebook" },
+  } as unknown as Post;
+
+  beforeEach(() => {
+    logIn();
+    vi.mocked(api.get).mockReset().mockResolvedValue({ data: [] });
+    vi.mocked(api.patch).mockReset().mockResolvedValue({ data: withVersions });
+  });
+
+  it("edits each network's version in its tab and saves them", async () => {
+    renderAt(
+      "/",
+      <Route path="/" element={<PostEditModal post={withVersions} onClose={() => {}} onSaved={() => {}} onDeleted={() => {}} />} />,
+    );
+
+    await userEvent.click(screen.getByRole("tab", { name: /Facebook/ }));
+    const box = screen.getByRole("textbox", { name: "Texte pour Facebook" });
+    await userEvent.clear(box);
+    await userEvent.type(box, "Retouché");
+    await userEvent.click(screen.getByRole("button", { name: "Enregistrer" }));
+
+    await waitFor(() => expect(api.patch).toHaveBeenCalled());
+    expect(vi.mocked(api.patch).mock.calls[0][1]).toMatchObject({
+      variants: { linkedin: "Version LinkedIn", facebook: "Retouché" },
+    });
+  });
+
+  it("shows each network's version on a published post", () => {
+    renderAt(
+      "/",
+      <Route
+        path="/"
+        element={
+          <PostEditModal
+            post={{ ...withVersions, status: "published", publishedAt: new Date().toISOString() } as Post}
+            onClose={() => {}}
+            onSaved={() => {}}
+            onDeleted={() => {}}
+          />
+        }
+      />,
+    );
+
+    expect(screen.getByText("Version LinkedIn")).toBeInTheDocument();
+    expect(screen.getByText("Version Facebook")).toBeInTheDocument();
+  });
+});
+
+describe("PostEditModal networks", () => {
+  beforeEach(() => {
+    logIn();
+    vi.mocked(api.get).mockReset().mockImplementation(async (url: string) => ({
+      data: url === "/api/accounts" ? [{ _id: "a1", platform: "linkedin", status: "connected" }] : [],
+    }));
+  });
+
+  it("offers the connected networks plus the post's own, never the others", async () => {
+    const onFacebook = { ...post, platforms: ["facebook"] } as unknown as Post;
+    renderAt(
+      "/",
+      <Route path="/" element={<PostEditModal post={onFacebook} onClose={() => {}} onSaved={() => {}} onDeleted={() => {}} />} />,
+    );
+
+    expect(await screen.findByRole("button", { name: "LinkedIn" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Facebook" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.queryByRole("button", { name: "Twitter / X" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Instagram" })).not.toBeInTheDocument();
+  });
+});
