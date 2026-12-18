@@ -75,9 +75,8 @@ const Welcome = () => {
   const connected = [
     ...new Set(accounts.filter((a) => a.status === "connected").map((a) => a.platform)),
   ];
-  // Until the user picks, the post goes to every connected network
-  const chosen = platforms ?? connected;
-  const canSchedule = chosen.length > 0 && chosen.every((p) => connected.includes(p));
+  // Only connected networks are offered; until the user picks, all of them
+  const chosen = (platforms ?? connected).filter((p) => connected.includes(p));
   const slot = tomorrowMorning();
 
   const finish = async (message?: string) => {
@@ -331,10 +330,22 @@ const Welcome = () => {
                     prompt={suggestions.prompt}
                   />
 
+                  {connected.length === 0 ? (
+                    <p className="text-sm text-slate-500">
+                      {t("networks.none")}{" "}
+                      <button
+                        type="button"
+                        onClick={() => setStep(2)}
+                        className="text-brand-700 underline underline-offset-2 hover:text-brand-800"
+                      >
+                        {t("networks.connect")}
+                      </button>
+                    </p>
+                  ) : (
                   <fieldset>
                     <legend className="block text-xs text-slate-500 uppercase mb-2">{t("scheduler.platforms")}</legend>
                     <div className="flex flex-wrap gap-2">
-                      {PLATFORMS.map((p) => (
+                      {PLATFORMS.filter((p) => connected.includes(p.id)).map((p) => (
                         <button
                           key={p.id}
                           type="button"
@@ -352,11 +363,9 @@ const Welcome = () => {
                       ))}
                     </div>
                   </fieldset>
-
-                  {!canSchedule && chosen.length > 0 && (
-                    <p className="text-xs text-slate-500">{t("welcome.post.notConnected")}</p>
                   )}
 
+                  {connected.length > 0 && (
                   <div className="flex flex-wrap items-center justify-end gap-2">
                     <button
                       type="button"
@@ -366,17 +375,16 @@ const Welcome = () => {
                     >
                       {t("welcome.post.saveDraft")}
                     </button>
-                    {canSchedule && (
-                      <button
-                        type="button"
-                        onClick={() => savePost("scheduled")}
-                        disabled={Boolean(busy) || !content.trim()}
-                        className="px-5 py-2 rounded-full text-sm text-white bg-brand-600 hover:bg-brand-600 disabled:opacity-60"
-                      >
-                        {t("welcome.post.schedule", { date: formatDateTime(slot) })}
-                      </button>
-                    )}
+                    <button
+                      type="button"
+                      onClick={() => savePost("scheduled")}
+                      disabled={Boolean(busy) || !content.trim()}
+                      className="px-5 py-2 rounded-full text-sm text-white bg-brand-600 hover:bg-brand-700 disabled:opacity-60"
+                    >
+                      {t("welcome.post.schedule", { date: formatDateTime(slot) })}
+                    </button>
                   </div>
+                  )}
                 </div>
               )}
 

@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { Route } from "react-router-dom";
-import { screen, waitFor } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import Welcome from "../../src/pages/Welcome";
 import Layout from "../../src/components/Layout";
@@ -125,7 +125,11 @@ describe("Onboarding", () => {
     expect(await screen.findByText("Calendrier")).toBeInTheDocument();
   });
 
-  it("keeps the post as a draft when the network is not connected", async () => {
+  it("offers only the connected networks for the first post", async () => {
+    accounts = [
+      { _id: "a1", platform: "linkedin", handle: "Awa", status: "connected" },
+      { _id: "a2", platform: "facebook", handle: "Awa", status: "disconnected" },
+    ];
     vi.mocked(api.post).mockImplementation(async (url: string) => ({
       data: url === "/api/posts/generate" ? { content: "Bonjour" } : {},
     }));
@@ -133,14 +137,26 @@ describe("Onboarding", () => {
     renderAt("/welcome?step=3", routes);
 
     await userEvent.click(screen.getByRole("button", { name: "Rédiger avec Calenpost" }));
-    await userEvent.click(await screen.findByRole("button", { name: /Facebook/ }));
+    const networks = await screen.findByRole("group", { name: "Réseaux" });
 
-    expect(screen.queryByRole("button", { name: /Programmer pour le/ })).not.toBeInTheDocument();
-    await userEvent.click(screen.getByRole("button", { name: "Garder en brouillon" }));
-    expect(api.post).toHaveBeenCalledWith(
-      "/api/posts",
-      expect.objectContaining({ platforms: ["facebook"], status: "draft" }),
-    );
+    expect(within(networks).getByRole("button", { name: /LinkedIn/ })).toHaveAttribute("aria-pressed", "true");
+    expect(within(networks).queryByRole("button", { name: /Facebook/ })).not.toBeInTheDocument();
+  });
+
+  it("sends back to the networks step when none is connected", async () => {
+    vi.mocked(api.post).mockImplementation(async (url: string) => ({
+      data: url === "/api/posts/generate" ? { content: "Bonjour" } : {},
+    }));
+    logIn({ onboardingDone: false });
+    renderAt("/welcome?step=3", routes);
+
+    await userEvent.click(screen.getByRole("button", { name: "Rédiger avec Calenpost" }));
+    await screen.findByDisplayValue("Bonjour");
+
+    expect(screen.queryByRole("button", { name: /Facebook/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Garder en brouillon" })).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Connecter un réseau" }));
+    expect(await screen.findByRole("heading", { name: /réseau/i })).toBeInTheDocument();
   });
 
   it("can be skipped entirely, for good", async () => {
