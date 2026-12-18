@@ -222,6 +222,22 @@ describe("PATCH /api/posts/:id media", () => {
     expect(removed.body.mediaUrl).toBeUndefined();
     expect(removed.body.mediaType).toBeUndefined();
   });
+
+  it("frees the image it replaces, unless an AI generation still uses it", async () => {
+    vi.spyOn(cloudinary.uploader, "destroy").mockResolvedValue({} as any);
+    const { user, auth } = await createUser();
+    const old = "https://res.cloudinary.com/test-cloud/image/upload/v1/social-scheduler/old.jpg";
+    const kept = "https://res.cloudinary.com/test-cloud/image/upload/v1/social-scheduler/kept.jpg";
+    const post = await createPost(user, { scheduledFor: inDays(1), mediaUrl: old, mediaType: "image" });
+
+    await request(app).patch(`/api/posts/${post._id}`).set("Authorization", auth).send({ mediaUrl: kept });
+    expect(cloudinary.uploader.destroy).toHaveBeenCalledWith("social-scheduler/old", { resource_type: "image" });
+
+    vi.mocked(cloudinary.uploader.destroy).mockClear();
+    await Generation.create({ user: user._id, prompt: "p", content: "c", mediaUrl: kept });
+    await request(app).patch(`/api/posts/${post._id}`).set("Authorization", auth).send({ mediaUrl: null });
+    expect(cloudinary.uploader.destroy).not.toHaveBeenCalled();
+  });
 });
 
 describe("Instagram needs an image", () => {

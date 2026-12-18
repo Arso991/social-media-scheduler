@@ -201,7 +201,20 @@ export const updateGeneration = async (
       res.status(409).json({ message: ALREADY_SCHEDULED });
       return;
     }
-    const { content, variants } = req.body ?? {};
+    const { content, variants, mediaUrl } = req.body ?? {};
+    // Only media stored by us (stock copies, AI images, uploads), or null to remove it
+    if (mediaUrl !== undefined && mediaUrl !== null && !assetFromUrl(mediaUrl)) {
+      res.status(400).json({ message: "Image invalide" });
+      return;
+    }
+    const previousMedia = generation.mediaUrl;
+    if (mediaUrl) {
+      generation.mediaUrl = mediaUrl;
+      generation.mediaType = assetFromUrl(mediaUrl)!.resourceType === "video" ? "video" : "image";
+    } else if (mediaUrl === null) {
+      generation.set("mediaUrl", undefined);
+      generation.set("mediaType", undefined);
+    }
     if (content !== undefined) {
       if (typeof content !== "string" || !content.trim()) {
         res.status(400).json({ message: "Le texte ne peut pas être vide" });
@@ -218,6 +231,7 @@ export const updateGeneration = async (
       generation.set("variants", cleanVariants(variants, networks));
     }
     await generation.save();
+    if (previousMedia && previousMedia !== generation.mediaUrl) await freeMediaIfUnused(previousMedia);
     res.json(generation);
   } catch (error: any) {
     const status = error instanceof VariantsError ? 400 : 500;
@@ -459,6 +473,7 @@ export const updatePost = async (
       });
       return;
     }
+    if (existing.mediaUrl && existing.mediaUrl !== post.mediaUrl) await freeMediaIfUnused(existing.mediaUrl);
     res.json(post);
   } catch (error: any) {
     const status =

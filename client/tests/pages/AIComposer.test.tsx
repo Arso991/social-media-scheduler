@@ -330,3 +330,45 @@ describe("AI composer, deleting a generation", () => {
     expect(screen.getByText("Un texte que je ne garde pas")).toBeInTheDocument();
   });
 });
+
+describe("AI composer, the image of a generation", () => {
+  const image = "https://res.cloudinary.com/c/image/upload/v1/social-scheduler/a.jpg";
+  const generation = {
+    _id: "g1",
+    prompt: "Café",
+    content: "Texte",
+    mediaUrl: image,
+    mediaType: "image",
+    tone: "Professional",
+    createdAt: "2026-12-17T10:00:00.000Z",
+  };
+
+  beforeEach(() => {
+    logIn();
+    vi.mocked(api.get).mockReset().mockImplementation(async (url: string) => ({
+      data: url === "/api/usage" ? usage(0) : url === "/api/accounts" ? CONNECTED : [generation],
+    }));
+    vi.mocked(api.patch).mockReset().mockImplementation(async (_url: string, body?: unknown) => ({
+      data: { ...generation, ...(body as object), mediaUrl: undefined, mediaType: undefined },
+    }));
+  });
+
+  it("is saved as soon as it changes, without scheduling", async () => {
+    renderAt("/ai-composer", routes);
+
+    await userEvent.click(await screen.findByRole("button", { name: "Programmer" }));
+    await userEvent.click(screen.getByRole("button", { name: "Retirer" }));
+
+    expect(api.patch).toHaveBeenCalledWith("/api/posts/generations/g1", { mediaUrl: null });
+    await userEvent.click(screen.getByRole("button", { name: "Fermer" }));
+    expect(screen.queryByRole("img", { name: "Image générée" })).not.toBeInTheDocument();
+  });
+
+  it("opens in large from the history", async () => {
+    renderAt("/ai-composer", routes);
+
+    await userEvent.click(await screen.findByRole("button", { name: "Agrandir l'image" }));
+
+    expect(screen.getByRole("dialog", { name: "Aperçu de l'image" })).toBeInTheDocument();
+  });
+});

@@ -106,6 +106,45 @@ describe("PATCH /api/posts/generations/:id", () => {
     expect(saved?.variants).toEqual({ linkedin: "L2", twitter: "Retouché" });
   });
 
+  it("keeps the image chosen for a generation, and frees the one it replaces", async () => {
+    process.env.CLOUDINARY_CLOUD_NAME = "test-cloud";
+    vi.spyOn(cloudinary.uploader, "destroy").mockResolvedValue({} as any);
+    const { user, auth } = await createUser();
+    const old = "https://res.cloudinary.com/test-cloud/image/upload/v1/social-scheduler/old.jpg";
+    const chosen = "https://res.cloudinary.com/test-cloud/image/upload/v1/social-scheduler/stock/new.jpg";
+    const gen = await generation(user, { mediaUrl: old, mediaType: "image" });
+
+    const res = await request(app).patch(`/api/posts/generations/${gen._id}`).set("Authorization", auth)
+      .send({ mediaUrl: chosen });
+
+    expect(res.status).toBe(200);
+    const saved = await Generation.findById(gen._id).lean();
+    expect(saved?.mediaUrl).toBe(chosen);
+    expect(saved?.mediaType).toBe("image");
+    expect(cloudinary.uploader.destroy).toHaveBeenCalledWith("social-scheduler/old", { resource_type: "image" });
+  });
+
+  it("removes the image of a generation, and refuses an image that is not ours", async () => {
+    process.env.CLOUDINARY_CLOUD_NAME = "test-cloud";
+    vi.spyOn(cloudinary.uploader, "destroy").mockResolvedValue({} as any);
+    const { user, auth } = await createUser();
+    const gen = await generation(user, {
+      mediaUrl: "https://res.cloudinary.com/test-cloud/image/upload/v1/social-scheduler/a.jpg",
+      mediaType: "image",
+    });
+
+    const bad = await request(app).patch(`/api/posts/generations/${gen._id}`).set("Authorization", auth)
+      .send({ mediaUrl: "https://example.com/x.jpg" });
+    expect(bad.status).toBe(400);
+
+    const res = await request(app).patch(`/api/posts/generations/${gen._id}`).set("Authorization", auth)
+      .send({ mediaUrl: null });
+    expect(res.status).toBe(200);
+    const saved = await Generation.findById(gen._id).lean();
+    expect(saved?.mediaUrl).toBeFalsy();
+    expect(saved?.mediaType).toBeFalsy();
+  });
+
   it("refuses an empty main text", async () => {
     const { user, auth } = await createUser();
     const gen = await generation(user);
