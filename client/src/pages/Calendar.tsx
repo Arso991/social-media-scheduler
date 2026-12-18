@@ -18,7 +18,7 @@ const Calendar = () => {
   const { t, i18n } = useTranslation();
   const navigate = useNavigate();
   // ?date=AAAA-MM-JJ opens that month, ?post=<id> that post (links from the AI composer)
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
   const wantedPost = useRef(searchParams.get("post"));
   const [month, setMonth] = useState(() => {
     const asked = new Date(`${searchParams.get("date")}T00:00`);
@@ -51,13 +51,21 @@ const Calendar = () => {
         if (wanted) {
           wantedPost.current = null;
           setSelected(wanted);
+          // Opened once: a refresh of the page must not open it again
+          setSearchParams(
+            (params) => {
+              params.delete("post");
+              return params;
+            },
+            { replace: true },
+          );
         }
       })
       .catch((error) => toast.error(apiErrorMessage(error, t("common.unexpectedError"))));
     return () => {
       current = false;
     };
-  }, [days, t]);
+  }, [days, t, setSearchParams]);
 
   const postsByDay = useMemo(() => {
     const map = new Map<string, Post[]>();
