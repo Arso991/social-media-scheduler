@@ -69,7 +69,9 @@ const Layout = () => {
           </button>
           <h1 className="text-lg text-slate-900">{title}</h1>
         </header>
-        <main className="flex-1 overflow-auto p-4 sm:p-6 md:p-8 xl:p-12">
+        {/* relative: absolute descendants (sr-only texts) stay inside the scroll area
+            instead of lengthening the whole page, which scrolled the sidebar too */}
+        <main className="relative flex-1 overflow-auto p-4 sm:p-6 md:p-8 xl:p-12">
           {onboarding && (
             <Link
               to="/welcome?step=3"

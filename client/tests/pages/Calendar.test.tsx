@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { Route } from "react-router-dom";
+import { Route, useLocation } from "react-router-dom";
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import Calendar from "../../src/pages/Calendar";
@@ -39,9 +39,20 @@ const published = {
   createdAt: at(1, 9),
 };
 
+// Shows the current address, to check what a refresh would reopen
+const Address = () => <output data-testid="address">{useLocation().search}</output>;
+
 const routes = (
   <>
-    <Route path="/calendar" element={<Calendar />} />
+    <Route
+      path="/calendar"
+      element={
+        <>
+          <Calendar />
+          <Address />
+        </>
+      }
+    />
     <Route path="/schedule" element={<Scheduler />} />
   </>
 );
@@ -81,6 +92,14 @@ describe("Calendar", () => {
     expect(vi.mocked(api.get).mock.calls[0][1]).toMatchObject({
       params: { from: new Date(2026, 11, 28).toISOString() },
     });
+  });
+
+  it("forgets the post from the address once opened, so a refresh does not reopen it", async () => {
+    renderAt("/calendar?date=2027-01-05&post=p1", routes);
+
+    await screen.findByRole("dialog", { name: /Modifier le post/ });
+
+    await waitFor(() => expect(screen.getByTestId("address").textContent).toBe("?date=2027-01-05"));
   });
 
   it("shows the month with each post on its day", async () => {
