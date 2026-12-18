@@ -40,7 +40,7 @@ const Sidebar = ({
     { name: t("nav.accounts"), icon: UsersIcon, path: "/accounts" },
     { name: t("nav.scheduler"), icon: CalendarIcon, path: "/schedule" },
     { name: t("nav.calendar"), icon: CalendarDaysIcon, path: "/calendar" },
-    { name: t("nav.stats"), icon: BarChart3Icon, path: "/stats" },
+    { name: t("nav.analyses"), icon: BarChart3Icon, path: "/analyses" },
     { name: t("nav.campaigns"), icon: MegaphoneIcon, path: "/campaigns" },
     { name: t("nav.composer"), icon: Wand2Icon, path: "/ai-composer" },
     { name: t("nav.settings"), icon: SettingsIcon, path: "/settings" },

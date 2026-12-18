@@ -15,6 +15,7 @@ import campaignRouter from "./routes/campaignRoutes.js";
 import imageRouter from "./routes/imageRoutes.js";
 import usageRouter from "./routes/usageRoutes.js";
 import statsRouter from "./routes/statsRoutes.js";
+import veilleRouter from "./routes/veilleRoutes.js";
 import { linkedinCallback } from "./controllers/socialAuthController.js";
 import { facebookCallback } from "./controllers/facebookAuthController.js";
 import { instagramCallback } from "./controllers/instagramAuthController.js";
@@ -84,6 +85,7 @@ app.use("/api/usage", protect, usageRouter);
 
 // Figures of the published posts (Facebook, Instagram)
 app.use("/api/stats", protect, statsRouter);
+app.use("/api/veille", protect, veilleRouter);
 //ActivityLog
 app.use("/api/activities", protect, activitiesRouter);
 //External scheduler trigger (protected by CRON_SECRET, not by user auth)

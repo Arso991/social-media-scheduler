@@ -44,7 +44,7 @@
       "title": "Se déconnecter de {{appName}} ?",
       "message": "Vos posts programmés seront quand même publiés à l'heure prévue."
     },
-    "stats": "Statistiques"
+    "analyses": "Analyses"
   },
   "layout": {
     "titles": {
@@ -55,7 +55,7 @@
       "campaigns": "Campagnes",
       "composer": "Compositeur IA",
       "settings": "Paramètres",
-      "stats": "Statistiques"
+      "analyses": "Analyses"
     }
   },
   "platforms": {
@@ -608,7 +608,6 @@
     "connect": "Connecter un réseau"
   },
   "stats": {
-    "title": "Statistiques",
     "intro": "Ce qui a le mieux marché sur Facebook et Instagram, pour refaire pareil.",
     "updating": "Mise à jour des chiffres…",
     "loading": "Chargement des statistiques",
@@ -659,5 +658,53 @@
       "heading": "Évolution",
       "metric": "Mesure affichée"
     }
+  },
+  "analyses": {
+    "title": "Analyses",
+    "tabs": {
+      "label": "Rubriques des analyses",
+      "veille": "Veille de la semaine",
+      "stats": "Statistiques"
+    }
+  },
+  "veille": {
+    "news": {
+      "title": "Nouveautés de votre secteur",
+      "week": "semaine du {{date}}",
+      "new": "Nouvelle",
+      "open": "Voir ma veille",
+      "preparing": "{{appName}} prépare votre veille…",
+      "later": "Votre veille sera prête un peu plus tard.",
+      "noBusiness": "Décrivez votre activité pour recevoir chaque semaine les nouveautés de votre secteur et des idées de posts.",
+      "describe": "Décrire mon activité"
+    },
+    "refreshing": "Nouvelle veille en préparation…",
+    "progress": {
+      "title": "Vos progrès",
+      "perPost": "Interactions par post",
+      "change": "{{sign}}{{value}} %",
+      "previous": "contre {{value}} les 4 semaines d'avant",
+      "notEnough": "Pas encore assez de posts pour mesurer une évolution : publiez-en au moins 3 ce mois-ci.",
+      "noFigures": "Connectez Facebook ou Instagram pour suivre l'effet de vos posts.",
+      "connect": "Connecter un réseau",
+      "trend": "Interactions par post sur les 12 dernières semaines"
+    },
+    "sector": {
+      "title": "Le point sur votre secteur",
+      "noNews": "Pas de nouveautés du secteur cette semaine : les conseils s'appuient sur vos propres résultats."
+    },
+    "impact": {
+      "title": "À fort impact",
+      "yours": "Votre post",
+      "web": "Web",
+      "same": "Faire dans le même style"
+    },
+    "ideas": {
+      "title": "Idées pour cette semaine",
+      "write": "Rédiger"
+    },
+    "sources": "Sources :",
+    "webPrompt": "Un post pour mon activité, inspiré de ce contenu qui marche : « {{title}} ». {{why}}",
+    "stylePrompt": "Écris-le dans mon style : {{style}}"
   }
 }

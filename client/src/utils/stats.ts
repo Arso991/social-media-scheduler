@@ -101,6 +101,13 @@ export const inPeriod = (posts: StatsPost[], days: 30 | 90, now = new Date()) =>
   return posts.filter((post) => new Date(post.publishedAt).getTime() >= from);
 };
 
+// The AI composer, prefilled with an idea and possibly a tone
+export const composerLink = ({ idea, tone }: { idea: string; tone?: string }) => {
+  const params = new URLSearchParams({ idea });
+  if (tone) params.set("tone", tone);
+  return `/ai-composer?${params}`;
+};
+
 // The first `length` characters of a text, without cutting an emoji in half
 export const clip = (text: string, length: number) => Array.from(text).slice(0, length).join("");
 

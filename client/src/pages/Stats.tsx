@@ -6,7 +6,7 @@ import api from "../api/axios";
 import { PLATFORMS } from "../assets/assets";
 import { formatDateTime } from "../i18n/format";
 import type { StatsNetwork, StatsPost } from "../types/types";
-import { buckets, clip, networkName, inPeriod, postScore, SERIES_COLORS, STATS_NETWORKS, summarize, topPosts } from "../utils/stats";
+import { buckets, clip, composerLink, networkName, inPeriod, postScore, SERIES_COLORS, STATS_NETWORKS, summarize, topPosts } from "../utils/stats";
 import TrendChart from "../components/stats/TrendChart";
 
 type Period = 30 | 90;
@@ -83,18 +83,14 @@ const Stats = () => {
       ? format(scope === "total" ? summary.totals[key] : summary.byNetwork[scope][key], locale)
       : "—";
 
-  const redoLink = (post: StatsPost) => {
-    const params = new URLSearchParams({ idea: t("stats.redoPrompt", { text: clip(post.content, 300) }) });
-    if (post.tone) params.set("tone", post.tone);
-    return `/ai-composer?${params}`;
-  };
+  const redoLink = (post: StatsPost) =>
+    composerLink({ idea: t("stats.redoPrompt", { text: clip(post.content, 300) }), tone: post.tone });
 
   return (
     <div className="space-y-8">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h2 className="text-2xl text-slate-900">{t("stats.title")}</h2>
-          <p className="text-slate-500 text-sm mt-0.5 flex items-center gap-1.5">
+          <p className="text-slate-500 text-sm flex items-center gap-1.5">
             {updating ? (
               <>
                 <RefreshCwIcon className="size-3.5 animate-spin" aria-hidden="true" />

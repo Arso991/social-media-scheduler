@@ -1,5 +1,5 @@
 import { lazy, Suspense } from "react";
-import { Route, Routes } from "react-router-dom";
+import { Navigate, Route, Routes } from "react-router-dom";
 import Home from "./pages/Home";
 import Login from "./pages/Login";
 import Layout from "./components/Layout";
@@ -19,6 +19,8 @@ import DataDeletion from "./pages/legal/DataDeletion";
 import { LEGAL_ROUTES } from "./config/brand";
 
 // Loaded on demand: the chart library stays out of the main bundle
+const Analyses = lazy(() => import("./pages/Analyses"));
+const VeilleTab = lazy(() => import("./components/veille/VeilleTab"));
 const Stats = lazy(() => import("./pages/Stats"));
 
 export default function App() {
@@ -40,13 +42,32 @@ export default function App() {
           <Route path="/schedule" element={<Scheduler />} />
           <Route path="/calendar" element={<Calendar />} />
           <Route
-            path="/stats"
+            path="/analyses"
             element={
               <Suspense fallback={null}>
-                <Stats />
+                <Analyses />
               </Suspense>
             }
-          />
+          >
+            <Route
+              index
+              element={
+                <Suspense fallback={null}>
+                  <VeilleTab />
+                </Suspense>
+              }
+            />
+            <Route
+              path="statistiques"
+              element={
+                <Suspense fallback={null}>
+                  <Stats />
+                </Suspense>
+              }
+            />
+          </Route>
+          {/* The former address of the statistics */}
+          <Route path="/stats" element={<Navigate to="/analyses/statistiques" replace />} />
           <Route path="/campaigns" element={<Campaigns />} />
           <Route path="/campaigns/:id" element={<CampaignDetail />} />
           <Route path="/ai-composer" element={<AIComposer />} />

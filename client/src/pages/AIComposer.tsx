@@ -33,9 +33,21 @@ const draftChanged = (gen: Post, draft: VariantValue) =>
 const AIComposer = () => {
   const { t } = useTranslation();
   // "Refaire dans ce style" (statistics) opens the page with an idea and a tone
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
   const [prompt, setPrompt] = useState(() => searchParams.get("idea") ?? "");
   const [tone, setTone] = useState(() => searchParams.get("tone") || TONES[0]);
+  // The idea and tone of a link are read once: a refresh must not bring them back
+  useEffect(() => {
+    if (!searchParams.has("idea") && !searchParams.has("tone")) return;
+    setSearchParams(
+      (params) => {
+        params.delete("idea");
+        params.delete("tone");
+        return params;
+      },
+      { replace: true },
+    );
+  }, [searchParams, setSearchParams]);
   const [generateImage, setGenerateImage] = useState(true);
   const [loading, setLoading] = useState(false);
   const [generations, setGenerations] = useState<Post[]>([]);
