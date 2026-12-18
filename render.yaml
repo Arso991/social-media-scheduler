@@ -66,3 +66,7 @@ services:
         sync: false
       - key: FACEBOOK_CONFIG_ID
         sync: false
+      - key: INSTAGRAM_CONFIG_ID
+        sync: false
+      - key: INSTAGRAM_REDIRECT_URI
+        sync: false

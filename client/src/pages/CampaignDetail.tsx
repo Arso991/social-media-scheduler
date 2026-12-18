@@ -54,6 +54,7 @@ const CampaignDetail = () => {
       const { data } = await api.post(`/api/campaigns/${id}/schedule`);
       toast.success(t("campaigns.detail.scheduled", { count: data.scheduled }));
       if (data.skipped > 0) toast.error(t("campaigns.detail.skipped", { count: data.skipped }));
+      if (data.needImage > 0) toast.error(t("campaigns.detail.needImage", { count: data.needImage }));
       setReload((n) => n + 1);
     } catch (error) {
       toast.error(apiErrorMessage(error, t("common.unexpectedError")));

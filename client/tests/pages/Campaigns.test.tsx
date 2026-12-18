@@ -6,6 +6,11 @@ import Campaigns from "../../src/pages/Campaigns";
 import CampaignDetail from "../../src/pages/CampaignDetail";
 import api from "../../src/api/axios";
 import { logIn, renderAt } from "../render";
+import { toast } from "react-hot-toast";
+
+vi.mock("react-hot-toast", () => ({
+  toast: { success: vi.fn(), error: vi.fn(), loading: vi.fn() },
+}));
 
 vi.mock("../../src/api/axios", () => ({
   default: {
@@ -139,6 +144,20 @@ describe("Campaign detail", () => {
 
     expect(api.post).toHaveBeenCalledWith("/api/campaigns/c1/schedule");
     await waitFor(() => expect(api.get).toHaveBeenCalledTimes(2));
+  });
+
+  it("says which Instagram drafts still need an image", async () => {
+    vi.mocked(api.post).mockResolvedValue({ data: { scheduled: 1, skipped: 0, needImage: 1 } });
+    renderAt("/campaigns/c1", routes);
+
+    await userEvent.click(await screen.findByRole("button", { name: "Valider et programmer les 2 brouillons" }));
+    await userEvent.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "Programmer" }));
+
+    await waitFor(() =>
+      expect(toast.error).toHaveBeenCalledWith(
+        "1 brouillon prévu pour Instagram n'a pas d'image : ajoutez-en une puis validez à nouveau",
+      ),
+    );
   });
 
   it("deletes the campaign after confirmation", async () => {

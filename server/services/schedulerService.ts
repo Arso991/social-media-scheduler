@@ -4,6 +4,7 @@ import { Account } from "../models/Account.js";
 import { publishWithZernio } from "./providers/zernio.js";
 import { publishToLinkedIn } from "./providers/linkedin.js";
 import { publishToFacebook } from "./providers/facebook.js";
+import { publishToInstagram } from "./providers/instagram.js";
 import { ProviderAuthError } from "./providers/errors.js";
 import { ActivityLog } from "../models/ActivityLog.js";
 
@@ -26,6 +27,7 @@ const failPost = async (post: any, reason: string) => {
 const DIRECT_PUBLISHERS: Record<string, (account: any, post: any) => Promise<string>> = {
   linkedin: publishToLinkedIn,
   facebook: publishToFacebook,
+  instagram: publishToInstagram,
 };
 
 const errorMessage = (err: any) =>

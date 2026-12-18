@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { runScheduler } from "../../services/schedulerService.js";
+import { publishToInstagram } from "../../services/providers/instagram.js";
 import { publishWithZernio } from "../../services/providers/zernio.js";
 import { LinkedInAuthError, publishToLinkedIn } from "../../services/providers/linkedin.js";
 import { Post } from "../../models/Post.js";
@@ -8,6 +9,7 @@ import { ActivityLog } from "../../models/ActivityLog.js";
 import { FacebookAuthError, publishToFacebook } from "../../services/providers/facebook.js";
 import {
   createDirectFacebookAccount,
+  createDirectInstagramAccount,
   createDirectLinkedInAccount,
   createPost,
   createUser,
@@ -25,6 +27,11 @@ vi.mock("../../services/providers/facebook.js", async (importOriginal) => ({
   publishToFacebook: vi.fn(),
 }));
 
+vi.mock("../../services/providers/instagram.js", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../services/providers/instagram.js")>()),
+  publishToInstagram: vi.fn(),
+}));
+
 const zernioPublish = vi.mocked(publishWithZernio);
 const facebookPublish = vi.mocked(publishToFacebook);
 const linkedinPublish = vi.mocked(publishToLinkedIn);
@@ -36,6 +43,25 @@ describe("runScheduler", () => {
     zernioPublish.mockReset().mockResolvedValue("zernio-post-1");
     linkedinPublish.mockReset().mockResolvedValue("urn:li:share:1");
     facebookPublish.mockReset().mockResolvedValue("page_1");
+    vi.mocked(publishToInstagram).mockReset().mockResolvedValue("ig-media-1");
+  });
+
+  it("publishes on Instagram directly", async () => {
+    const { user } = await createUser();
+    const ig = await createDirectInstagramAccount(user);
+    const post = await createPost(user, {
+      platforms: ["instagram"],
+      mediaUrl: "https://res.cloudinary.com/x/image/upload/v1/a.jpg",
+      mediaType: "image",
+    });
+
+    await runScheduler();
+
+    const saved = await reload(post);
+    expect(saved?.status).toBe("published");
+    expect(saved?.externalPosts).toEqual([
+      expect.objectContaining({ platform: "instagram", postId: "ig-media-1", account: ig._id }),
+    ]);
   });
 
   it("publishes on a Facebook Page directly and skips Facebook on Zernio", async () => {

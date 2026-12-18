@@ -223,3 +223,62 @@ describe("PATCH /api/posts/:id media", () => {
     expect(removed.body.mediaType).toBeUndefined();
   });
 });
+
+describe("Instagram needs an image", () => {
+  const IMAGE = "https://res.cloudinary.com/test-cloud/image/upload/v1/social-scheduler/a.jpg";
+  beforeEach(() => {
+    process.env.CLOUDINARY_CLOUD_NAME = "test-cloud";
+  });
+  const later = () => new Date(Date.now() + 3_600_000).toISOString();
+
+  it("refuses to schedule an Instagram post without an image, but keeps it as a draft", async () => {
+    const { auth } = await createUser();
+    const base = { content: "x", platforms: ["instagram"], scheduledFor: later() };
+
+    const scheduled = await request(app).post("/api/posts").set("Authorization", auth).send(base);
+    expect(scheduled.status).toBe(400);
+    expect(scheduled.body.message).toMatch(/^Instagram exige une image/);
+
+    const draft = await request(app).post("/api/posts").set("Authorization", auth).send({ ...base, status: "draft" });
+    expect(draft.status).toBe(201);
+
+    const pictured = await request(app)
+      .post("/api/posts")
+      .set("Authorization", auth)
+      .send({ ...base, mediaUrl: IMAGE });
+    expect(pictured.status).toBe(201);
+  });
+
+  it("refuses an edit that would leave a scheduled Instagram post without its image", async () => {
+    const { user, auth } = await createUser();
+    const post = await createPost(user, {
+      platforms: ["facebook"],
+      scheduledFor: new Date(Date.now() + 3_600_000),
+    });
+
+    const addInstagram = await request(app)
+      .patch(`/api/posts/${post._id}`)
+      .set("Authorization", auth)
+      .send({ platforms: ["facebook", "instagram"] });
+    expect(addInstagram.status).toBe(400);
+
+    const asDraft = await request(app)
+      .patch(`/api/posts/${post._id}`)
+      .set("Authorization", auth)
+      .send({ platforms: ["facebook", "instagram"], status: "draft" });
+    expect(asDraft.status).toBe(200);
+
+    const withImage = await request(app)
+      .patch(`/api/posts/${post._id}`)
+      .set("Authorization", auth)
+      .send({ status: "scheduled", mediaUrl: IMAGE });
+    expect(withImage.status).toBe(200);
+
+    const removeImage = await request(app)
+      .patch(`/api/posts/${post._id}`)
+      .set("Authorization", auth)
+      .send({ mediaUrl: null });
+    expect(removeImage.status).toBe(400);
+  });
+});
+

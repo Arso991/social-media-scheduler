@@ -14,13 +14,14 @@ const { default: app } = await import("./app.js");
 const { initScheduler } = await import("./services/schedulerService.js");
 const { isLinkedInConfigured } = await import("./services/providers/linkedin.js");
 const { isFacebookConfigured } = await import("./services/providers/facebook.js");
+const { isInstagramConfigured } = await import("./services/providers/instagram.js");
 const { configuredProviders } = await import("./services/ai/textModel.js");
 const { isAIImageConfigured } = await import("./services/images/cloudflare.js");
 const { isStockConfigured } = await import("./services/images/pixabay.js");
 
 const port = process.env.PORT || 3000;
 
-// LinkedIn and Facebook fall back to Zernio silently when their variables are
+// LinkedIn, Facebook and Instagram fall back to Zernio silently when their variables are
 // missing: say which one is in use, and catch a bad encryption key before
 // anyone goes through a consent screen for nothing.
 const direct = [
@@ -33,6 +34,11 @@ const direct = [
     name: "Facebook",
     on: isFacebookConfigured(),
     vars: "FACEBOOK_APP_ID, FACEBOOK_APP_SECRET and FACEBOOK_REDIRECT_URI",
+  },
+  {
+    name: "Instagram",
+    on: isInstagramConfigured(),
+    vars: "FACEBOOK_APP_ID, FACEBOOK_APP_SECRET, INSTAGRAM_CONFIG_ID and INSTAGRAM_REDIRECT_URI",
   },
 ];
 if (direct.some((d) => d.on) && !/^[0-9a-f]{64}$/i.test(process.env.TOKEN_ENCRYPTION_KEY || "")) {
