@@ -192,16 +192,26 @@ const Ideas = ({ veille }: { veille: Veille }) => {
       <h3 id="veille-ideas" className="text-slate-900 mb-3">
         {t("veille.ideas.title")}
       </h3>
-      <ul aria-labelledby="veille-ideas" className="flex flex-wrap gap-2">
-        {veille.ideas.map((idea) => (
-          <li key={idea}>
+      <ul aria-labelledby="veille-ideas" className="grid gap-3 lg:grid-cols-3">
+        {veille.ideas.map((idea, i) => (
+          <li key={idea} className="flex">
             <Link
               to={composerLink({ idea })}
-              className="inline-flex items-center gap-2 rounded-full border border-slate-200 hover:border-brand-300 hover:text-brand-700 bg-white px-3.5 py-2 text-sm text-slate-700 transition-colors"
+              className="group flex flex-1 flex-col gap-3 rounded-xl border border-slate-200 hover:border-brand-300 bg-slate-50/60 hover:bg-brand-50/40 p-4 transition-colors"
             >
-              {idea}
-              <PenLineIcon className="size-3.5 text-brand-600" aria-hidden="true" />
-              <span className="sr-only">{t("veille.ideas.write")}</span>
+              <span className="flex items-start gap-3">
+                <span
+                  aria-hidden="true"
+                  className="shrink-0 size-6 rounded-full bg-brand-50 text-brand-700 text-xs flex items-center justify-center tabular-nums"
+                >
+                  {i + 1}
+                </span>
+                <span className="text-sm text-slate-700 leading-relaxed">{idea}</span>
+              </span>
+              <span className="mt-auto inline-flex items-center gap-1.5 self-end text-xs text-brand-700 group-hover:text-brand-800">
+                <PenLineIcon className="size-3.5" aria-hidden="true" />
+                {t("veille.ideas.write")}
+              </span>
             </Link>
           </li>
         ))}
