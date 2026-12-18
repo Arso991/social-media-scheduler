@@ -154,7 +154,7 @@ const Campaigns = () => {
               }}
             />
           </div>
-          <div>
+          <div className="col-span-2 sm:col-span-1">
             <label htmlFor="campaign-weeks" className="block text-xs text-slate-500 uppercase mb-2">
               {t("campaigns.new.duration")}
             </label>
@@ -171,7 +171,7 @@ const Campaigns = () => {
               ))}
             </select>
           </div>
-          <div>
+          <div className="col-span-2 sm:col-span-1">
             <label htmlFor="campaign-rhythm" className="block text-xs text-slate-500 uppercase mb-2">
               {t("campaigns.new.rhythm")}
             </label>
@@ -225,13 +225,13 @@ const Campaigns = () => {
       </form>
 
       {/* Existing campaigns */}
-      <div className="flex-1 min-w-0 bg-white rounded-2xl border border-slate-200 overflow-hidden self-start">
+      <div className="w-full lg:w-auto flex-1 min-w-0 bg-white rounded-2xl border border-slate-200 overflow-hidden self-start">
         <div className="flex items-center gap-2.5 px-5 py-4 border-b border-slate-100">
           <MegaphoneIcon className="size-4 text-zinc-500" />
           <h3 className="text-slate-900 text-sm">{t("campaigns.list.title")}</h3>
         </div>
         {campaigns.length === 0 ? (
-          <p className="py-10 text-center text-slate-400 text-sm">{t("campaigns.list.empty")}</p>
+          <p className="px-5 py-10 text-center text-slate-400 text-sm">{t("campaigns.list.empty")}</p>
         ) : (
           <ul className="divide-y divide-slate-50">
             {campaigns.map((c) => (
