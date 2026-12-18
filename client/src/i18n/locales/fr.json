@@ -561,7 +561,6 @@
       "generate": "Rédiger avec {{appName}}",
       "regenerate": "Rédiger une autre version",
       "contentLabel": "Votre post (modifiable)",
-      "notConnected": "Un des réseaux choisis n'est pas connecté : le post sera gardé en brouillon. Connectez-le depuis la page Comptes pour le programmer.",
       "saveDraft": "Garder en brouillon",
       "schedule": "Programmer pour le {{date}}",
       "scheduledDone": "Votre premier post est programmé !",
