@@ -48,6 +48,7 @@ describe("Instagram OAuth (Unified Login)", () => {
     expect(url.searchParams.get("redirect_uri")).toBe("http://api.test/api/oauth/instagram/callback");
     expect(url.searchParams.get("response_type")).toBe("code");
     expect(url.searchParams.get("prompt")).toBe("login");
+    expect(url.searchParams.get("override_default_response_type")).toBe("true");
     expect(verifyInstagramState(url.searchParams.get("state")!)).toMatchObject({
       uid: "user-1",
       origin: "http://app.test",

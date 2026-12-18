@@ -39,6 +39,9 @@ export const getInstagramAuthUrl = (userId: string, returnOrigin: string) => {
     config_id: process.env.INSTAGRAM_CONFIG_ID!,
     redirect_uri: process.env.INSTAGRAM_REDIRECT_URI!,
     response_type: "code",
+    // As in the login URL Meta's dashboard gives: makes Facebook Login for
+    // Business honour response_type=code
+    override_default_response_type: "true",
     // Offers both "log in with Instagram" and "with Facebook", even to
     // someone already logged in to Facebook
     prompt: "login",
