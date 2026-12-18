@@ -11,6 +11,7 @@ import { Generation } from "../../models/Generation.js";
 import { ActivityLog } from "../../models/ActivityLog.js";
 import { PendingFacebookPages } from "../../models/PendingFacebookPages.js";
 import { AIUsage } from "../../models/AIUsage.js";
+import { Veille } from "../../models/Veille.js";
 import {
   createDirectLinkedInAccount,
   createPost,
@@ -60,6 +61,7 @@ describe("DELETE /api/auth/me", () => {
     });
     await ActivityLog.create({ user: user._id, actionType: "POST_PUBLISHED", description: "x" });
     await AIUsage.create({ user: user._id, day: "2026-12-17", text: 3 });
+    await Veille.create({ user: user._id, week: new Date("2026-12-14T00:00:00Z"), status: "ready" });
     await PendingFacebookPages.store(user._id, [{ id: "p", name: "Page", accessToken: "t" }]);
     const otherPost = await createPost(other);
 
@@ -78,7 +80,7 @@ describe("DELETE /api/auth/me", () => {
       { resource_type: "image" },
     );
     expect(await User.exists({ _id: user._id })).toBeNull();
-    for (const model of [Account, Post, Generation, ActivityLog, AIUsage, PendingFacebookPages] as any[]) {
+    for (const model of [Account, Post, Generation, ActivityLog, AIUsage, PendingFacebookPages, Veille] as any[]) {
       expect(await model.countDocuments({ user: user._id })).toBe(0);
     }
     expect(await Post.exists({ _id: otherPost._id })).toBeTruthy();

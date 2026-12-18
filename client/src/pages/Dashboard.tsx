@@ -15,6 +15,7 @@ import { useTranslation } from "react-i18next";
 import { useAuth } from "../context/AuthContext";
 import { formatDateTime } from "../i18n/format";
 import { PLATFORMS } from "../assets/assets";
+import SectorNewsCard from "../components/veille/SectorNewsCard";
 
 // How many upcoming posts the dashboard lists before pointing to the calendar
 const UPCOMING_LIMIT = 4;
@@ -100,6 +101,9 @@ const Dashboard = () => {
           </Link>
         </div>
       </div>
+
+      {/* The week's veille, in short */}
+      <SectorNewsCard />
 
       {/* Figures */}
       <div className="grid grid-cols-3 gap-2 sm:gap-4">

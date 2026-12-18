@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { Route } from "react-router-dom";
+import { Route, useLocation } from "react-router-dom";
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import AIComposer from "../../src/pages/AIComposer";
@@ -13,7 +13,20 @@ vi.mock("react-hot-toast", () => ({
   toast: { success: vi.fn(), error: vi.fn(), loading: vi.fn() },
 }));
 
-const routes = <Route path="/ai-composer" element={<AIComposer />} />;
+// Shows the current address, to check what a refresh would bring back
+const Address = () => <output data-testid="address">{useLocation().search}</output>;
+
+const routes = (
+  <Route
+    path="/ai-composer"
+    element={
+      <>
+        <AIComposer />
+        <Address />
+      </>
+    }
+  />
+);
 const CONNECTED = [
   { _id: "a1", platform: "linkedin", status: "connected" },
   { _id: "a2", platform: "twitter", status: "connected" },
@@ -268,5 +281,12 @@ describe("AI composer, from a post that worked", () => {
 
     expect(screen.getByRole("textbox", { name: "Que créons-nous aujourd'hui ?" })).toHaveValue("Encore du café");
     expect(screen.getByRole("button", { name: "Créatif" })).toHaveAttribute("aria-pressed", "true");
+  });
+
+  it("forgets the idea from the address once used, so a refresh starts blank", async () => {
+    renderAt("/ai-composer?idea=Encore%20du%20caf%C3%A9&tone=creative", routes);
+
+    await waitFor(() => expect(screen.getByTestId("address").textContent).toBe(""));
+    expect(screen.getByRole("textbox", { name: "Que créons-nous aujourd'hui ?" })).toHaveValue("Encore du café");
   });
 });

@@ -78,3 +78,18 @@ export type StatsPost = {
   tone?: string;
   networks: { platform: StatsNetwork; metrics: PostMetrics | null; metricsAt?: string }[];
 };
+
+export type WebItem = { title: string; url: string; source: string; why: string };
+
+// The week's veille, as GET /api/veille returns it when ready
+export type Veille = {
+  status: "ready";
+  week: string;
+  webMissing: boolean;
+  summary: string;
+  tips: string[];
+  webItems: WebItem[];
+  ideas: string[];
+  style: string;
+  sources: { title: string; url: string }[];
+};

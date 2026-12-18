@@ -8,6 +8,7 @@ import { Generation } from "../models/Generation.js";
 import { ActivityLog } from "../models/ActivityLog.js";
 import { Campaign } from "../models/Campaign.js";
 import { AIUsage } from "../models/AIUsage.js";
+import { Veille } from "../models/Veille.js";
 import { PendingFacebookPages } from "../models/PendingFacebookPages.js";
 import { assetFromUrl } from "../utils/cloudinaryAssets.js";
 
@@ -83,6 +84,7 @@ export const deleteUserAndData = async (userId: Types.ObjectId | string) => {
     Campaign.deleteMany({ user: user._id }),
     AIUsage.deleteMany({ user: user._id }),
     PendingFacebookPages.deleteMany({ user: user._id }),
+    Veille.deleteMany({ user: user._id }),
   ]);
   await User.deleteOne({ _id: user._id });
 };

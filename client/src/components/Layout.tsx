@@ -11,7 +11,7 @@ const pageTitleKeys: Record<string, string> = {
   "/accounts": "layout.titles.accounts",
   "/schedule": "layout.titles.schedule",
   "/calendar": "layout.titles.calendar",
-  "/stats": "layout.titles.stats",
+  "/analyses": "layout.titles.analyses",
   "/campaigns": "layout.titles.campaigns",
   "/ai-composer": "layout.titles.composer",
   "/settings": "layout.titles.settings",
