@@ -16,6 +16,7 @@ import imageRouter from "./routes/imageRoutes.js";
 import usageRouter from "./routes/usageRoutes.js";
 import { linkedinCallback } from "./controllers/socialAuthController.js";
 import { facebookCallback } from "./controllers/facebookAuthController.js";
+import { instagramCallback } from "./controllers/instagramAuthController.js";
 
 // The Express app alone: no database connection, scheduler or listen, so
 // tests can drive it with supertest. server.ts starts everything.
@@ -67,6 +68,7 @@ app.use("/api/auth", authRouter);
 // Public: the networks redirect the browser here, without our JWT
 app.get("/api/oauth/linkedin/callback", linkedinCallback);
 app.get("/api/oauth/facebook/callback", facebookCallback);
+app.get("/api/oauth/instagram/callback", instagramCallback);
 app.use("/api/oauth/", protect, socialAuthRouter);
 //Accounts
 app.use("/api/accounts/", protect, accountRouter);

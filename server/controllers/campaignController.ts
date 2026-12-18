@@ -138,14 +138,21 @@ export const scheduleCampaign = async (req: AuthRequest, res: Response): Promise
   try {
     const campaign = await findOwn(req);
     if (!campaign) return void notFound(res);
+    const now = new Date();
     const drafts = { campaign: campaign._id, user: req.user._id, status: "draft" as const };
+    // Instagram publishes images only: those drafts wait for one
+    const noImageForInstagram = {
+      platforms: { $in: ["instagram" as const] },
+      $or: [{ mediaUrl: { $exists: false } }, { mediaUrl: null }, { mediaUrl: "" }],
+    };
     const { modifiedCount } = await Post.updateMany(
-      { ...drafts, scheduledFor: { $gt: new Date() } },
+      { ...drafts, scheduledFor: { $gt: now }, $nor: [noImageForInstagram] },
       { $set: { status: "scheduled" } },
     );
     // Drafts whose date has passed stay drafts: the user picks a new date
-    const skipped = await Post.countDocuments(drafts);
-    res.json({ scheduled: modifiedCount, skipped });
+    const skipped = await Post.countDocuments({ ...drafts, scheduledFor: { $lte: now } });
+    const needImage = await Post.countDocuments({ ...drafts, scheduledFor: { $gt: now }, ...noImageForInstagram });
+    res.json({ scheduled: modifiedCount, skipped, needImage });
   } catch (error: any) {
     res.status(500).json({ message: error?.message || "Server error" });
   }

@@ -17,6 +17,12 @@ const CLIENT_STATUSES = ["draft", "scheduled"];
 // What can still change: not while publishing, not once published.
 const EDITABLE_STATUSES: ("draft" | "scheduled" | "failed")[] = ["draft", "scheduled", "failed"];
 
+// Instagram publishes images only: a post going there must have one before it
+// can be scheduled (drafts may wait for theirs).
+export const INSTAGRAM_NEEDS_IMAGE = "Instagram exige une image : ajoutez-en une, ou retirez Instagram des réseaux";
+const missingInstagramImage = (platforms: unknown, status: unknown, mediaUrl: unknown) =>
+  status !== "draft" && Array.isArray(platforms) && platforms.includes("instagram") && !mediaUrl;
+
 const ALREADY_SCHEDULED = "Cette génération est déjà programmée";
 
 // Platforms arrive as an array (JSON body) or, from a FormData, as a
@@ -216,6 +222,11 @@ export const schedulePost = async (
       mediaType = result.resource_type === "image" ? "image" : "video";
     }
 
+    if (missingInstagramImage(parsedPlatforms, status, mediaUrl)) {
+      res.status(400).json({ message: INSTAGRAM_NEEDS_IMAGE });
+      return;
+    }
+
     const post = await Post.create({
       user: req.user._id,
       content,
@@ -289,6 +300,12 @@ export const updatePost = async (
     }
     // Editing a failed post puts it back in the queue unless told otherwise
     changes.status = status ?? (existing.status === "failed" ? "scheduled" : existing.status);
+
+    const nextMedia = mediaUrl === undefined ? existing.mediaUrl : mediaUrl;
+    if (missingInstagramImage(changes.platforms ?? existing.platforms, changes.status, nextMedia)) {
+      res.status(400).json({ message: INSTAGRAM_NEEDS_IMAGE });
+      return;
+    }
 
     // Atomic with the scheduler: if it claimed the post meanwhile, nothing changes.
     const post = await Post.findOneAndUpdate(

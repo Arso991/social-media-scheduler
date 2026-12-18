@@ -57,6 +57,18 @@ export const createDirectFacebookAccount = (user: any, overrides: Record<string,
     ...overrides,
   });
 
+export const createDirectInstagramAccount = (user: any, overrides: Record<string, unknown> = {}) =>
+  Account.create({
+    user: user._id,
+    platform: "instagram",
+    handle: "boutique.awa",
+    provider: "direct",
+    providerAccountId: `ig-${++counter}`,
+    accessToken: encryptToken("ig-access-token"),
+    status: "connected",
+    ...overrides,
+  });
+
 export const createPost = (user: any, overrides: Record<string, unknown> = {}) =>
   Post.create({
     user: user._id,

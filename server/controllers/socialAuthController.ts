@@ -11,6 +11,7 @@ import {
 } from "../services/providers/linkedin.js";
 import { encryptToken } from "../utils/tokenCrypto.js";
 import { getFacebookAuthUrl, isFacebookConfigured } from "../services/providers/facebook.js";
+import { getInstagramAuthUrl, isInstagramConfigured } from "../services/providers/instagram.js";
 import { clientOrigin } from "../config/env.js";
 
 // Each user gets their own Zernio profile so they only see their own accounts.
@@ -66,6 +67,12 @@ export const generateAuthUrl = async (
     // Facebook Pages too, once the Meta app is configured
     if (platform === "facebook" && isFacebookConfigured()) {
       res.json({ url: getFacebookAuthUrl(String(req.user._id), clientOrigin(req.headers.origin)) });
+      return;
+    }
+
+    // And Instagram professional accounts, with their own login
+    if (platform === "instagram" && isInstagramConfigured()) {
+      res.json({ url: getInstagramAuthUrl(String(req.user._id), clientOrigin(req.headers.origin)) });
       return;
     }
 

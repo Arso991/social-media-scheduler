@@ -169,7 +169,7 @@
     "errors": {
       "selectPlatform": "Choisissez au moins un réseau",
       "selectDateTime": "Choisissez une date et une heure",
-      "instagramMedia": "Instagram exige une image ou une vidéo"
+      "instagramMedia": "Instagram exige une image : ajoutez-en une, ou retirez Instagram des réseaux"
     },
     "success": "Post programmé !",
     "saveAsDraft": "Enregistrer en brouillon (ne sera pas publié)",
@@ -282,7 +282,9 @@
         "title_other": "Programmer {{count}} posts ?",
         "message": "Ils seront publiés automatiquement aux dates prévues. Vous pourrez encore les modifier depuis le calendrier.",
         "confirm": "Programmer"
-      }
+      },
+      "needImage_one": "{{count}} brouillon prévu pour Instagram n'a pas d'image : ajoutez-en une puis validez à nouveau",
+      "needImage_other": "{{count}} brouillons prévus pour Instagram n'ont pas d'image : ajoutez-en une puis validez à nouveau"
     }
   },
   "composer": {

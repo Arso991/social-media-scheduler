@@ -144,9 +144,29 @@ describe("campaign follow-up", () => {
       .post(`/api/campaigns/${campaign._id}/schedule`)
       .set("Authorization", auth);
 
-    expect(res.body).toEqual({ scheduled: 1, skipped: 1 });
+    expect(res.body).toEqual({ scheduled: 1, skipped: 1, needImage: 0 });
     expect((await Post.findById(future._id))!.status).toBe("scheduled");
     expect((await Post.findById(past._id))!.status).toBe("draft");
+  });
+
+  it("keeps Instagram drafts without an image as drafts, and counts them", async () => {
+    const { auth, campaign, linked } = await setup();
+    const bare = await linked({ status: "draft", scheduledFor: inDays(1), platforms: ["instagram", "facebook"] });
+    const pictured = await linked({
+      status: "draft",
+      scheduledFor: inDays(2),
+      platforms: ["instagram"],
+      mediaUrl: "https://res.cloudinary.com/x/image/upload/v1/a.jpg",
+      mediaType: "image",
+    });
+
+    const res = await request(app)
+      .post(`/api/campaigns/${campaign._id}/schedule`)
+      .set("Authorization", auth);
+
+    expect(res.body).toEqual({ scheduled: 1, skipped: 0, needImage: 1 });
+    expect((await Post.findById(bare._id))!.status).toBe("draft");
+    expect((await Post.findById(pictured._id))!.status).toBe("scheduled");
   });
 
   it("deletes the campaign and its unpublished posts, keeping published ones", async () => {

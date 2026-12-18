@@ -34,11 +34,11 @@ describe("POST /api/posts", () => {
       .post("/api/posts")
       .set("Authorization", auth)
       .field("content", "x")
-      .field("platforms", "linkedin,instagram")
+      .field("platforms", "linkedin,facebook")
       .field("scheduledFor", inOneHour());
 
     expect(res.status).toBe(201);
-    expect(res.body.platforms).toEqual(["linkedin", "instagram"]);
+    expect(res.body.platforms).toEqual(["linkedin", "facebook"]);
   });
 
   it("answers 400 for an unknown platform", async () => {
