@@ -1,6 +1,7 @@
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import request from "supertest";
 import app from "../../app.js";
+import { cloudinary } from "../../config/cloudinary.js";
 import { Generation } from "../../models/Generation.js";
 import { Post } from "../../models/Post.js";
 import { createPost, createUser } from "../helpers.js";
@@ -150,5 +151,71 @@ describe("PATCH /api/posts/generations/:id", () => {
     const res = await request(app).get("/api/posts/generations").set("Authorization", auth);
 
     expect(res.body[0].post.variants).toEqual({ linkedin: "Publié" });
+  });
+});
+
+describe("DELETE /api/posts/generations/:id", () => {
+  const mediaUrl = "https://res.cloudinary.com/test-cloud/image/upload/v1/social-scheduler/g.jpg";
+
+  beforeEach(() => {
+    process.env.CLOUDINARY_CLOUD_NAME = "test-cloud";
+    vi.spyOn(cloudinary.uploader, "destroy").mockResolvedValue({} as any);
+  });
+
+  it("deletes a generation never scheduled, with its image", async () => {
+    const { user, auth } = await createUser();
+    const gen = await generation(user, { mediaUrl, mediaType: "image" });
+
+    const res = await request(app).delete(`/api/posts/generations/${gen._id}`).set("Authorization", auth);
+
+    expect(res.status).toBe(204);
+    expect(await Generation.exists({ _id: gen._id })).toBeNull();
+    expect(cloudinary.uploader.destroy).toHaveBeenCalledWith("social-scheduler/g", {
+      resource_type: "image",
+    });
+  });
+
+  it("keeps an image a post still uses", async () => {
+    const { user, auth } = await createUser();
+    await createPost(user, { mediaUrl, scheduledFor: tomorrow() });
+    const gen = await generation(user, { mediaUrl });
+
+    await request(app).delete(`/api/posts/generations/${gen._id}`).set("Authorization", auth);
+
+    expect(cloudinary.uploader.destroy).not.toHaveBeenCalled();
+  });
+
+  it("deletes a generation whose post was deleted", async () => {
+    const { user, auth } = await createUser();
+    const post = await createPost(user, { scheduledFor: tomorrow() });
+    const gen = await generation(user, { post: post._id });
+    await Post.deleteOne({ _id: post._id });
+
+    const res = await request(app).delete(`/api/posts/generations/${gen._id}`).set("Authorization", auth);
+
+    expect(res.status).toBe(204);
+  });
+
+  it("refuses once scheduled: the post is deleted instead", async () => {
+    const { user, auth } = await createUser();
+    const post = await createPost(user, { scheduledFor: tomorrow() });
+    const gen = await generation(user, { post: post._id });
+
+    const res = await request(app).delete(`/api/posts/generations/${gen._id}`).set("Authorization", auth);
+
+    expect(res.status).toBe(409);
+    expect(await Generation.exists({ _id: gen._id })).not.toBeNull();
+  });
+
+  it("does not touch someone else's generation", async () => {
+    const { user } = await createUser();
+    const { auth: otherAuth } = await createUser();
+    const gen = await generation(user);
+
+    const res = await request(app).delete(`/api/posts/generations/${gen._id}`).set("Authorization", otherAuth);
+
+    expect(res.status).toBe(404);
+    expect(await Generation.exists({ _id: gen._id })).not.toBeNull();
+    expect((await request(app).delete("/api/posts/generations/nope").set("Authorization", otherAuth)).status).toBe(404);
   });
 });

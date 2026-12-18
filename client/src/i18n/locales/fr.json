@@ -316,11 +316,19 @@
       "emptyPrompt": "Décrivez d'abord votre idée",
       "scheduleFailed": "Impossible de programmer le post",
       "emptyTone": "Décrivez le ton souhaité, ou choisissez-en un",
-      "saveFailed": "Vos modifications n'ont pas pu être enregistrées"
+      "saveFailed": "Vos modifications n'ont pas pu être enregistrées",
+      "deleteFailed": "La rédaction n'a pas pu être supprimée"
     },
     "generated": "Contenu généré !",
     "scheduled": "Post IA programmé !",
     "seeInCalendar": "Voir dans le calendrier",
+    "delete": "Supprimer cette rédaction",
+    "deleteConfirm": {
+      "title": "Supprimer cette rédaction ?",
+      "message": "Le texte et son image disparaîtront de l'historique.",
+      "confirm": "Supprimer"
+    },
+    "deleted": "Rédaction supprimée",
     "networks": "Une version pour",
     "networksHint": "{{appName}} rédige une version adaptée à chaque réseau choisi",
     "networksNone": "Aucun réseau choisi : {{appName}} rédige un seul texte",

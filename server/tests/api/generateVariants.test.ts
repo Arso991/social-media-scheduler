@@ -87,4 +87,28 @@ describe("POST /api/posts/generate, one version per network", () => {
     expect(res.body.content).toBe("Un seul texte");
     expect(res.body.variants ?? {}).toEqual({});
   });
+
+  it("asks for a developed post that shares knowledge, without a sales pitch", async () => {
+    const { auth } = await createUser();
+    answer({ content: "Texte", imagePrompt: "p", imageKeywords: "café" });
+
+    await generate(auth, {});
+
+    const prompt = generateJSON.mock.calls[0][0] as string;
+    expect(prompt).toMatch(/600 to 1200 characters/);
+    expect(prompt).toMatch(/No sales pitch/);
+  });
+
+  it("gives each network a length and no forced question", async () => {
+    const { auth } = await createUser();
+    answer({ variants: { linkedin: "L", facebook: "F" }, imagePrompt: "p", imageKeywords: "café" });
+
+    await generate(auth, { platforms: ["linkedin", "facebook"] });
+
+    const prompt = generateJSON.mock.calls[0][0] as string;
+    expect(prompt).toMatch(/1200 to 2000 characters/);
+    expect(prompt).toMatch(/400 to 900 characters/);
+    expect(prompt).not.toMatch(/ends with a question/);
+    expect(prompt).toMatch(/No sales pitch/);
+  });
 });

@@ -15,6 +15,7 @@ import {
   HistoryIcon,
   Loader2Icon,
   TimerIcon,
+  Trash2Icon,
   Wand2Icon,
   XIcon,
 } from "lucide-react";
@@ -25,6 +26,7 @@ import { formatDateTime } from "../i18n/format";
 import { Link, useSearchParams } from "react-router-dom";
 import { dayKey } from "../utils/calendar";
 import { STATUS_STYLES } from "../utils/postStatus";
+import { useConfirm } from "../context/ConfirmContext";
 
 const draftChanged = (gen: Post, draft: VariantValue) =>
   draft.content !== gen.content || !sameVariants(draft.variants, gen.variants);
@@ -32,6 +34,7 @@ const draftChanged = (gen: Post, draft: VariantValue) =>
 // Sent to the server as is; the labels come from the translations.
 const AIComposer = () => {
   const { t } = useTranslation();
+  const confirm = useConfirm();
   // "Refaire dans ce style" (statistics) opens the page with an idea and a tone
   const [searchParams, setSearchParams] = useSearchParams();
   const [prompt, setPrompt] = useState(() => searchParams.get("idea") ?? "");
@@ -125,6 +128,25 @@ const AIComposer = () => {
     } catch (error) {
       const saveError = error as { response?: { data?: { message?: string } } };
       toast.error(saveError.response?.data?.message || t("composer.errors.saveFailed"));
+    }
+  };
+
+  // A text never scheduled can be thrown away; a scheduled one is deleted as a post
+  const deleteGeneration = async (gen: Post) => {
+    const ok = await confirm({
+      title: t("composer.deleteConfirm.title"),
+      message: t("composer.deleteConfirm.message"),
+      confirmLabel: t("composer.deleteConfirm.confirm"),
+      tone: "danger",
+    });
+    if (!ok) return;
+    try {
+      await api.delete(`/api/posts/generations/${gen._id}`);
+      setGenerations((list) => list.filter((g) => g._id !== gen._id));
+      toast.success(t("composer.deleted"));
+    } catch (error) {
+      const deleteError = error as { response?: { data?: { message?: string } } };
+      toast.error(deleteError.response?.data?.message || t("composer.errors.deleteFailed"));
     }
   };
 
@@ -391,6 +413,14 @@ const AIComposer = () => {
                     className="flex-1 bg-slate-100 hover:bg-brand-600 hover:text-white text-slate-600 text-xs py-2.5 rounded-lg transition-all"
                   >
                     {t("composer.schedule")}
+                  </button>
+                  <button
+                    onClick={() => deleteGeneration(gen)}
+                    aria-label={t("composer.delete")}
+                    title={t("composer.delete")}
+                    className="p-2.5 rounded-lg text-slate-400 hover:text-red-600 hover:bg-red-50 transition-colors"
+                  >
+                    <Trash2Icon className="size-4" />
                   </button>
                 </div>
                 )}
