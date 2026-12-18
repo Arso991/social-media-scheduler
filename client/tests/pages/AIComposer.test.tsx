@@ -254,3 +254,19 @@ describe("AI composer, one version per network", () => {
     expect(api.patch).not.toHaveBeenCalled();
   });
 });
+
+describe("AI composer, from a post that worked", () => {
+  beforeEach(() => {
+    logIn();
+    vi.mocked(api.get).mockReset().mockImplementation(async (url: string) => ({
+      data: url === "/api/usage" ? usage(0) : [],
+    }));
+  });
+
+  it("starts from the idea and tone given in the address", async () => {
+    renderAt("/ai-composer?idea=Encore%20du%20caf%C3%A9&tone=creative", routes);
+
+    expect(screen.getByRole("textbox", { name: "Que créons-nous aujourd'hui ?" })).toHaveValue("Encore du café");
+    expect(screen.getByRole("button", { name: "Créatif" })).toHaveAttribute("aria-pressed", "true");
+  });
+});

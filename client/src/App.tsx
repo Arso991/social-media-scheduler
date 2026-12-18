@@ -1,3 +1,4 @@
+import { lazy, Suspense } from "react";
 import { Route, Routes } from "react-router-dom";
 import Home from "./pages/Home";
 import Login from "./pages/Login";
@@ -17,6 +18,9 @@ import TermsOfService from "./pages/legal/TermsOfService";
 import DataDeletion from "./pages/legal/DataDeletion";
 import { LEGAL_ROUTES } from "./config/brand";
 
+// Loaded on demand: the chart library stays out of the main bundle
+const Stats = lazy(() => import("./pages/Stats"));
+
 export default function App() {
   return (
     <>
@@ -35,6 +39,14 @@ export default function App() {
           <Route path="/accounts" element={<Accounts />} />
           <Route path="/schedule" element={<Scheduler />} />
           <Route path="/calendar" element={<Calendar />} />
+          <Route
+            path="/stats"
+            element={
+              <Suspense fallback={null}>
+                <Stats />
+              </Suspense>
+            }
+          />
           <Route path="/campaigns" element={<Campaigns />} />
           <Route path="/campaigns/:id" element={<CampaignDetail />} />
           <Route path="/ai-composer" element={<AIComposer />} />

@@ -4,6 +4,7 @@ import {
   FacebookAuthError,
   exchangeFacebookCode,
   getFacebookAuthUrl,
+  getFacebookPostStats,
   listFacebookPages,
   publishToFacebook,
   verifyFacebookState,
@@ -43,7 +44,7 @@ describe("Facebook OAuth", () => {
     expect(url.searchParams.get("client_id")).toBe("app-id");
     expect(url.searchParams.get("redirect_uri")).toBe("http://api.test/api/oauth/facebook/callback");
     expect(url.searchParams.get("scope")).toBe(
-      "pages_show_list,pages_manage_posts,pages_read_engagement,business_management",
+      "pages_show_list,pages_manage_posts,pages_read_engagement,business_management,read_insights",
     );
     expect(verifyFacebookState(url.searchParams.get("state")!)).toMatchObject({
       uid: "user-1",
@@ -161,5 +162,59 @@ describe("publishToFacebook", () => {
       publishToFacebook(page, { content: "x", mediaUrl: "https://v.mp4", mediaType: "video" }),
     ).rejects.toThrow("Les vidéos ne sont pas encore prises en charge sur Facebook");
     expect(mockedAxios.post).not.toHaveBeenCalled();
+  });
+});
+
+describe("getFacebookPostStats", () => {
+  const counts = {
+    data: {
+      reactions: { summary: { total_count: 12 } },
+      comments: { summary: { total_count: 3 } },
+      shares: { count: 2 },
+    },
+  };
+
+  it("reads reactions, comments, shares and views of a post", async () => {
+    mockedAxios.get
+      .mockResolvedValueOnce(counts)
+      .mockResolvedValueOnce({ data: { data: [{ name: "post_media_view", values: [{ value: 540 }] }] } });
+
+    const stats = await getFacebookPostStats(page, "page-1_42");
+
+    expect(stats).toEqual({ views: 540, reactions: 12, comments: 3, shares: 2, saves: null });
+    expect(mockedAxios.get.mock.calls[0][0]).toBe(`${GRAPH}/page-1_42`);
+    expect(mockedAxios.get.mock.calls[0][1]).toMatchObject({
+      params: { access_token: "page-token", fields: expect.stringContaining("reactions.summary(total_count)") },
+    });
+    expect(mockedAxios.get.mock.calls[1]).toEqual([
+      `${GRAPH}/page-1_42/insights`,
+      { params: { metric: "post_media_view", access_token: "page-token" } },
+    ]);
+  });
+
+  it("keeps the counts when views are not allowed yet", async () => {
+    mockedAxios.get.mockResolvedValueOnce(counts).mockRejectedValueOnce(graphError(10, 403));
+
+    expect(await getFacebookPostStats(page, "p")).toEqual({ views: null, reactions: 12, comments: 3, shares: 2, saves: null });
+  });
+
+  it("fails, instead of forgetting the views, when Meta is busy", async () => {
+    mockedAxios.get.mockResolvedValueOnce(counts).mockRejectedValueOnce(graphError(4));
+
+    await expect(getFacebookPostStats(page, "p")).rejects.toThrow();
+  });
+
+  it("counts no shares as zero", async () => {
+    mockedAxios.get
+      .mockResolvedValueOnce({ data: { reactions: { summary: { total_count: 1 } }, comments: { summary: { total_count: 0 } } } })
+      .mockResolvedValueOnce({ data: { data: [] } });
+
+    expect(await getFacebookPostStats(page, "p")).toEqual({ views: null, reactions: 1, comments: 0, shares: 0, saves: null });
+  });
+
+  it("reports a revoked token as an auth error", async () => {
+    mockedAxios.get.mockRejectedValueOnce(graphError(190));
+
+    await expect(getFacebookPostStats(page, "p")).rejects.toBeInstanceOf(FacebookAuthError);
   });
 });

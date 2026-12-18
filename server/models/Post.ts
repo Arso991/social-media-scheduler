@@ -44,6 +44,15 @@ const postSchema = new mongoose.Schema(
         platform: { type: String },
         account: { type: mongoose.Schema.Types.ObjectId, ref: "Account" },
         postId: { type: String },
+        // Last figures read from the network (statistics), and when
+        metrics: {
+          views: { type: Number },
+          reactions: { type: Number },
+          comments: { type: Number },
+          shares: { type: Number },
+          saves: { type: Number },
+        },
+        metricsAt: { type: Date },
       },
     ],
     error: { type: String },

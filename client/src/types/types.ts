@@ -57,3 +57,24 @@ export type AIUsage = {
   text: { used: number; limit: number };
   image: { used: number; limit: number };
 };
+
+// Statistics: a post's figures on one network (null: not known yet)
+export type PostMetrics = {
+  views: number | null;
+  reactions: number | null;
+  comments: number | null;
+  shares: number | null;
+  saves: number | null;
+};
+
+export type StatsNetwork = "facebook" | "instagram";
+
+export type StatsPost = {
+  _id: string;
+  content: string;
+  mediaUrl?: string;
+  mediaType?: string;
+  publishedAt: string;
+  tone?: string;
+  networks: { platform: StatsNetwork; metrics: PostMetrics | null; metricsAt?: string }[];
+};

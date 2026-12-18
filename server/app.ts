@@ -14,6 +14,7 @@ import cronRouter from "./routes/cronRoutes.js";
 import campaignRouter from "./routes/campaignRoutes.js";
 import imageRouter from "./routes/imageRoutes.js";
 import usageRouter from "./routes/usageRoutes.js";
+import statsRouter from "./routes/statsRoutes.js";
 import { linkedinCallback } from "./controllers/socialAuthController.js";
 import { facebookCallback } from "./controllers/facebookAuthController.js";
 import { instagramCallback } from "./controllers/instagramAuthController.js";
@@ -80,6 +81,9 @@ app.use("/api/images", protect, imageRouter);
 app.use("/api/campaigns", protect, campaignRouter);
 //AI quota left today
 app.use("/api/usage", protect, usageRouter);
+
+// Figures of the published posts (Facebook, Instagram)
+app.use("/api/stats", protect, statsRouter);
 //ActivityLog
 app.use("/api/activities", protect, activitiesRouter);
 //External scheduler trigger (protected by CRON_SECRET, not by user auth)
