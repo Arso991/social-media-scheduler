@@ -15,6 +15,7 @@ vi.mock("../../services/providers/facebook.js", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../../services/providers/facebook.js")>()),
   exchangeFacebookCode: vi.fn(),
   listFacebookPages: vi.fn(),
+  grantedFacebookPermissions: vi.fn(async () => ["pages_show_list"]),
 }));
 
 const PAGE_A = { id: "page-a", name: "Boutique Awa", picture: "https://img.test/a.jpg", accessToken: "token-a" };

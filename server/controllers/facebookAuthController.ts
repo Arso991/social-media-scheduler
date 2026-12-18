@@ -4,6 +4,7 @@ import { Account } from "../models/Account.js";
 import { PendingFacebookPages } from "../models/PendingFacebookPages.js";
 import {
   exchangeFacebookCode,
+  grantedFacebookPermissions,
   listFacebookPages,
   verifyFacebookState,
 } from "../services/providers/facebook.js";
@@ -55,9 +56,12 @@ export const facebookCallback = async (req: Request, res: Response): Promise<voi
   }
 
   try {
-    const pages = await listFacebookPages(await exchangeFacebookCode(code));
+    const userToken = await exchangeFacebookCode(code);
+    const pages = await listFacebookPages(userToken);
 
     if (pages.length === 0) {
+      const granted = await grantedFacebookPermissions(userToken).catch(() => ["(illisible)"]);
+      console.warn(`Facebook: no Page returned. Permissions granted: ${granted.join(", ") || "none"}`);
       back({
         error:
           "Aucune Page Facebook trouvée. Créez une Page, ou autorisez Calenpost à y accéder lors de la connexion",
