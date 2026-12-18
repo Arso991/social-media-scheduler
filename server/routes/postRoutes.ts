@@ -2,6 +2,7 @@ import { Router } from "express";
 import {
   generatePost,
   getGenerations,
+  updateGeneration,
   getPosts,
   schedulePost,
   updatePost,
@@ -13,6 +14,7 @@ const postRouter = Router();
 
 postRouter.get("/", getPosts);
 postRouter.get("/generations", getGenerations);
+postRouter.patch("/generations/:id", updateGeneration);
 postRouter.post("/", upload.single("media"), schedulePost);
 postRouter.post("/generate", generatePost);
 postRouter.patch("/:id", updatePost);

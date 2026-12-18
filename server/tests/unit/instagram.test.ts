@@ -109,6 +109,22 @@ describe("instagramImageUrl", () => {
 });
 
 describe("publishToInstagram", () => {
+  it("captions with the Instagram version of the text when there is one", async () => {
+    mockedAxios.post
+      .mockResolvedValueOnce({ data: { id: "container-2" } })
+      .mockResolvedValueOnce({ data: { id: "media-10" } });
+    mockedAxios.get.mockResolvedValueOnce({ data: { status_code: "FINISHED" } });
+
+    await publishToInstagram(account(), {
+      content: "Principal",
+      variants: { instagram: "Version Instagram ✨" },
+      mediaUrl: IMAGE,
+      mediaType: "image",
+    });
+
+    expect(mockedAxios.post.mock.calls[0][2]).toMatchObject({ params: { caption: "Version Instagram ✨" } });
+  });
+
   it("creates a container with the converted image and caption, then publishes it", async () => {
     mockedAxios.post
       .mockResolvedValueOnce({ data: { id: "container-1" } })

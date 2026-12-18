@@ -239,7 +239,6 @@
       "topicPlaceholder": "Par exemple : lancement de ma boutique de pagnes wax à Cotonou, ouverture le 15 janvier, -20 % la première semaine",
       "tone": "Ton",
       "start": "Premier post",
-      "time": "Heure de publication",
       "duration": "Durée",
       "rhythm": "Rythme",
       "weeks_one": "{{count}} semaine",
@@ -314,11 +313,16 @@
     "errors": {
       "emptyPrompt": "Décrivez d'abord votre idée",
       "scheduleFailed": "Impossible de programmer le post",
-      "emptyTone": "Décrivez le ton souhaité, ou choisissez-en un"
+      "emptyTone": "Décrivez le ton souhaité, ou choisissez-en un",
+      "saveFailed": "Vos modifications n'ont pas pu être enregistrées"
     },
     "generated": "Contenu généré !",
     "scheduled": "Post IA programmé !",
-    "seeInCalendar": "Voir dans le calendrier"
+    "seeInCalendar": "Voir dans le calendrier",
+    "networks": "Une version pour",
+    "networksHint": "{{appName}} rédige une version adaptée à chaque réseau choisi",
+    "networksNone": "Aucun réseau choisi : {{appName}} rédige un seul texte",
+    "versions": "Versions :"
   },
   "home": {
     "nav": {
@@ -564,5 +568,42 @@
       "draftDone": "Votre premier post est enregistré en brouillon",
       "finishWithout": "Terminer sans post"
     }
+  },
+  "variants": {
+    "tabs": "Versions par réseau",
+    "label": "Texte pour {{network}}",
+    "count": "{{count}} / {{limit}}",
+    "countNoLimit_one": "{{count}} caractère",
+    "countNoLimit_other": "{{count}} caractères",
+    "over": "Au-delà de {{limit}} caractères, {{network}} risque de refuser le post"
+  },
+  "dateField": {
+    "when": "Quand publier ?",
+    "today": "Aujourd'hui",
+    "tomorrow": "Demain",
+    "monday": "Lundi",
+    "choose": "Choisir",
+    "period": {
+      "morning": "matin",
+      "afternoon": "après-midi",
+      "evening": "soir"
+    },
+    "relative": {
+      "past": "Cette date est passée",
+      "today_morning": "Ce matin",
+      "today_afternoon": "Cet après-midi",
+      "today_evening": "Ce soir",
+      "tomorrow_morning": "Demain matin",
+      "tomorrow_afternoon": "Demain après-midi",
+      "tomorrow_evening": "Demain soir",
+      "soon_one": "Dans {{count}} jour, {{weekday}} {{period}}",
+      "soon_other": "Dans {{count}} jours, {{weekday}} {{period}}",
+      "later_one": "Dans {{count}} jour",
+      "later_other": "Dans {{count}} jours"
+    }
+  },
+  "networks": {
+    "none": "Aucun réseau connecté.",
+    "connect": "Connecter un réseau"
   }
 }

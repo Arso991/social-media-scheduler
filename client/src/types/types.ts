@@ -23,6 +23,8 @@ export type Post = {
   createdAt: Date | string;
   updatedAt: Date | string;
   content: string;
+  // One text per network; `content` is what a network without one publishes
+  variants?: Record<string, string>;
   status?: "draft" | "scheduled" | "publishing" | "published" | "failed" | string | null;
   publishedAt?: Date | string;
   error?: string;
@@ -32,7 +34,7 @@ export type Post = {
   imageKeywords?: string;
   imageError?: string;
   // AI generations: the post scheduled from it (null once that post is deleted)
-  post?: Pick<Post, "_id" | "content" | "status" | "scheduledFor" | "publishedAt" | "mediaUrl" | "mediaType"> | null;
+  post?: Pick<Post, "_id" | "content" | "variants" | "status" | "scheduledFor" | "publishedAt" | "mediaUrl" | "mediaType"> | null;
   campaignPhase?: "teasing" | "value" | "proof" | "cta" | string;
 };
 

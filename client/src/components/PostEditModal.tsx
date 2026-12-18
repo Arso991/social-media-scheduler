@@ -11,6 +11,10 @@ import { formatDateTime } from "../i18n/format";
 import { dayKey, isPast, timeKey } from "../utils/calendar";
 import { isEditable, STATUS_STYLES } from "../utils/postStatus";
 import MediaField from "./MediaField";
+import VariantEditor from "./VariantEditor";
+import DateTimeField from "./DateTimeField";
+import { useAvailablePlatforms } from "../hooks/useAvailablePlatforms";
+import NoNetworkHint from "./NoNetworkHint";
 
 interface PostEditModalProps {
   post: Post;
@@ -24,7 +28,12 @@ const PostEditModal = ({ post, onClose, onSaved, onDeleted }: PostEditModalProps
   const editable = isEditable(post.status);
   const when = new Date(post.scheduledFor ?? post.createdAt);
   const [content, setContent] = useState(post.content);
+  // Posts written per network keep one text per network
+  const hasVersions = Object.keys(post.variants ?? {}).length > 0;
+  const [variants, setVariants] = useState<Record<string, string>>(post.variants ?? {});
   const [platforms, setPlatforms] = useState<string[]>(post.platforms ?? []);
+  // Connected networks, plus the post's own so a disconnected one can be taken off
+  const available = useAvailablePlatforms(post.platforms ?? []);
   const [date, setDate] = useState(dayKey(when));
   const [time, setTime] = useState(timeKey(when));
   const [media, setMedia] = useState({ mediaUrl: post.mediaUrl || null, mediaType: post.mediaType ?? null });
@@ -51,6 +60,9 @@ const PostEditModal = ({ post, onClose, onSaved, onDeleted }: PostEditModalProps
       const { data } = await api.patch(`/api/posts/${post._id}`, {
         content,
         platforms,
+        ...(hasVersions && {
+          variants: Object.fromEntries(platforms.map((p) => [p, variants[p] ?? content])),
+        }),
         scheduledFor: scheduledFor.toISOString(),
         status,
         ...(mediaChanged && { mediaUrl: media.mediaUrl }),
@@ -135,7 +147,21 @@ const PostEditModal = ({ post, onClose, onSaved, onDeleted }: PostEditModalProps
 
           {!editable ? (
             <>
-              <p className="whitespace-pre-wrap text-slate-700">{post.content}</p>
+              {hasVersions ? (
+                <div className="space-y-3">
+                  {PLATFORMS.filter((p) => (post.platforms as string[] | undefined)?.includes(p.id)).map((p) => (
+                    <div key={p.id}>
+                      <p className="flex items-center gap-1.5 text-xs text-slate-500 uppercase mb-1">
+                        <p.icon className="size-3.5" aria-hidden="true" />
+                        {p.name}
+                      </p>
+                      <p className="whitespace-pre-wrap text-slate-700">{post.variants?.[p.id] ?? post.content}</p>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <p className="whitespace-pre-wrap text-slate-700">{post.content}</p>
+              )}
               {post.mediaUrl && post.mediaType === "image" && (
                 <img src={post.mediaUrl} alt="" className="rounded-xl max-h-60 object-cover" />
               )}
@@ -151,8 +177,9 @@ const PostEditModal = ({ post, onClose, onSaved, onDeleted }: PostEditModalProps
                 <span className="block text-xs text-slate-500 uppercase mb-2">
                   {t("scheduler.platforms")}
                 </span>
+                {available.loaded && available.platforms.length === 0 && <NoNetworkHint />}
                 <div className="flex flex-wrap gap-2">
-                  {PLATFORMS.map((p) => {
+                  {available.platforms.map((p) => {
                     const active = platforms.includes(p.id);
                     return (
                       <button
@@ -174,6 +201,18 @@ const PostEditModal = ({ post, onClose, onSaved, onDeleted }: PostEditModalProps
                 </div>
               </div>
 
+              {hasVersions ? (
+                <VariantEditor
+                  platforms={platforms}
+                  content={content}
+                  variants={variants}
+                  rows={6}
+                  onChange={(next) => {
+                    setContent(next.content);
+                    setVariants(next.variants);
+                  }}
+                />
+              ) : (
               <div>
                 <label htmlFor="edit-content" className="block text-xs text-slate-500 uppercase mb-2">
                   {t("scheduler.content")}
@@ -187,6 +226,7 @@ const PostEditModal = ({ post, onClose, onSaved, onDeleted }: PostEditModalProps
                   onChange={(e) => setContent(e.target.value)}
                 />
               </div>
+              )}
 
               <div>
                 <span className="block text-xs text-slate-500 uppercase mb-2">
@@ -199,34 +239,17 @@ const PostEditModal = ({ post, onClose, onSaved, onDeleted }: PostEditModalProps
                 />
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label htmlFor="edit-date" className="block text-xs text-slate-500 uppercase mb-2">
-                    {t("scheduler.date")}
-                  </label>
-                  <input
-                    id="edit-date"
-                    type="date"
-                    required
-                    className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg"
-                    value={date}
-                    onChange={(e) => setDate(e.target.value)}
-                  />
-                </div>
-                <div>
-                  <label htmlFor="edit-time" className="block text-xs text-slate-500 uppercase mb-2">
-                    {t("scheduler.time")}
-                  </label>
-                  <input
-                    id="edit-time"
-                    type="time"
-                    required
-                    className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg"
-                    value={time}
-                    onChange={(e) => setTime(e.target.value)}
-                  />
-                </div>
-              </div>
+              <DateTimeField
+                idPrefix="edit"
+                label={t("dateField.when")}
+                date={date}
+                time={time}
+                allowPast
+                onChange={(d, h) => {
+                  setDate(d);
+                  setTime(h);
+                }}
+              />
             </>
           )}
 

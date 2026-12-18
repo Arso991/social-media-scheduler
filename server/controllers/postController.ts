@@ -10,6 +10,7 @@ import { AI_FOLDER, storeBuffer } from "../services/images/storage.js";
 import { QuotaExceededError, withQuota } from "../services/aiQuota.js";
 import { businessContext } from "../services/ai/businessContext.js";
 import { toEnglishImagePrompt } from "../services/ai/imagePrompt.js";
+import { cleanVariants, VARIANT_PLATFORMS, VariantsError } from "../services/variants.js";
 
 // A client may only create or move posts between these two; the scheduler
 // owns every other status.
@@ -36,8 +37,23 @@ const parsePlatforms = (platforms: unknown) => {
   }
 };
 
+// How each network's version is written (the model is asked for 260
+// characters on X so the hashtags still fit in its 280)
+const NETWORK_RULES: Record<string, string> = {
+  linkedin: "longer and professional, short paragraphs, 3 to 5 relevant hashtags at the end",
+  instagram: "a hook in the very first line, emojis, airy layout with line breaks, 5 to 10 relevant hashtags",
+  facebook: "short and conversational, ends with a question that invites comments, 1 or 2 hashtags",
+  twitter: "260 characters at most in total, hashtags included (X refuses more than 280), 1 or 2 hashtags",
+};
+
+// The networks a version is asked for: known ones, each once, in order
+const askedPlatforms = (value: unknown): string[] =>
+  Array.isArray(value)
+    ? [...new Set(value.filter((p): p is string => (VARIANT_PLATFORMS as readonly string[]).includes(p)))]
+    : [];
+
 // Generate a post, and optionally an AI image to go with it
-// POST /api/posts/generate  { prompt, tone?, generateImage? }
+// POST /api/posts/generate  { prompt, tone?, generateImage?, platforms? }
 export const generatePost = async (
   req: Request & { user?: any },
   res: Response,
@@ -50,18 +66,40 @@ export const generatePost = async (
     }
     const tone = cleanTone(req.body?.tone);
 
-    const draft = await withQuota(req.user._id, "text", () => generateJSON(
-      `Write a social media post based on this request: """${prompt.trim().slice(0, 2000)}""".
+    const platforms = askedPlatforms(req.body?.platforms);
+    const request = `Write ${platforms.length ? "social media posts" : "a social media post"} based on this request: """${prompt.trim().slice(0, 2000)}""".
 Tone: ${tone}.
-${businessContext(req.user.business)}
+${businessContext(req.user.business)}`;
+    const imageFields = `"imagePrompt": a precise description in French, 1 or 2 sentences, of a photo that would go with the post (subject, place, colours, mood; no text in the image), "imageKeywords": 2 or 3 simple French keywords to search a stock photo for this post`;
+
+    const draft = await withQuota(req.user._id, "text", () => generateJSON(
+      platforms.length
+        ? `${request}
+Write one version of the post for each of these networks, following its rules:
+${platforms.map((p) => `- "${p}": ${NETWORK_RULES[p]}`).join("\n")}
+Write every version in French, unless the request explicitly asks for another language.
+Answer with JSON only: {"variants": {${platforms.map((p) => `"${p}": the ${p} version`).join(", ")}}, ${imageFields}}`
+        : `${request}
 Include 2 to 4 relevant hashtags.
 Write the post in French, unless the request explicitly asks for another language.
-Answer with JSON only: {"content": the post, "imagePrompt": a precise description in French, 1 or 2 sentences, of a photo that would go with the post (subject, place, colours, mood; no text in the image), "imageKeywords": 2 or 3 simple French keywords to search a stock photo for this post}`,
+Answer with JSON only: {"content": the post, ${imageFields}}`,
       (raw: any) => {
-        const content = typeof raw?.content === "string" ? raw.content.trim() : "";
+        let content = typeof raw?.content === "string" ? raw.content.trim() : "";
+        const variants: Record<string, string> = {};
+        // A network the model left out uses the main text; none at all is a failed answer
+        for (const platform of platforms) {
+          const text = raw?.variants?.[platform];
+          if (typeof text === "string" && text.trim()) variants[platform] = text.trim();
+        }
+        if (platforms.length) {
+          const first = platforms.find((p) => variants[p]);
+          if (!first) throw new Error("no version");
+          content = variants[first];
+        }
         if (!content) throw new Error("empty post");
         return {
           content,
+          variants,
           imagePrompt: typeof raw.imagePrompt === "string" ? raw.imagePrompt : prompt,
           imageKeywords: Array.isArray(raw.imageKeywords)
             ? raw.imageKeywords.filter((k: unknown) => typeof k === "string").join(" ")
@@ -98,6 +136,8 @@ Answer with JSON only: {"content": the post, "imagePrompt": a precise descriptio
       user: req.user._id,
       prompt,
       content: draft.content,
+      platforms,
+      variants: draft.variants,
       mediaUrl,
       mediaType: mediaUrl ? "image" : undefined,
       tone,
@@ -129,10 +169,53 @@ export const getGenerations = async (
     // With the post made from each one: null if it was deleted since
     const generations = await Generation.find({ user: req.user._id })
       .sort({ createdAt: -1 })
-      .populate("post", "content status scheduledFor publishedAt mediaUrl mediaType");
+      .populate("post", "content variants status scheduledFor publishedAt mediaUrl mediaType");
     res.json(generations);
   } catch (error: any) {
     res.status(500).json({ message: error?.message || "Server error" });
+  }
+};
+
+// Save the edited text of a generation before it is scheduled
+// PATCH /api/posts/generations/:id  { content?, variants? }
+export const updateGeneration = async (
+  req: Request & { user?: any },
+  res: Response,
+): Promise<void> => {
+  try {
+    const generation = isValidObjectId(String(req.params.id))
+      ? await Generation.findOne({ _id: String(req.params.id), user: req.user._id })
+      : null;
+    if (!generation) {
+      res.status(404).json({ message: "Génération introuvable" });
+      return;
+    }
+    // Once scheduled, the post is what gets published: it is edited instead
+    if (generation.post && (await Post.exists({ _id: generation.post }))) {
+      res.status(409).json({ message: ALREADY_SCHEDULED });
+      return;
+    }
+    const { content, variants } = req.body ?? {};
+    if (content !== undefined) {
+      if (typeof content !== "string" || !content.trim()) {
+        res.status(400).json({ message: "Le texte ne peut pas être vide" });
+        return;
+      }
+      generation.content = content.trim();
+    }
+    if (variants !== undefined) {
+      // Networks ticked after the generation can get a version too
+      const keys = variants && typeof variants === "object" ? Object.keys(variants) : [];
+      const networks = [...new Set([...(generation.platforms ?? []), ...keys])].filter((p) =>
+        (VARIANT_PLATFORMS as readonly string[]).includes(p),
+      );
+      generation.set("variants", cleanVariants(variants, networks));
+    }
+    await generation.save();
+    res.json(generation);
+  } catch (error: any) {
+    const status = error instanceof VariantsError ? 400 : 500;
+    res.status(status).json({ message: error?.message || "Server error" });
   }
 };
 
@@ -170,6 +253,7 @@ export const schedulePost = async (
   try {
     const { content, platforms, scheduledFor, status, generationId } = req.body;
     const parsedPlatforms = parsePlatforms(platforms);
+    const variants = cleanVariants(req.body.variants, Array.isArray(parsedPlatforms) ? parsedPlatforms : []);
     if (status !== undefined && !CLIENT_STATUSES.includes(status)) {
       res.status(400).json({ message: "Statut invalide" });
       return;
@@ -230,6 +314,7 @@ export const schedulePost = async (
     const post = await Post.create({
       user: req.user._id,
       content,
+      variants,
       platforms: parsedPlatforms,
       mediaUrl,
       mediaType,
@@ -253,7 +338,7 @@ export const schedulePost = async (
     res.status(201).json(post);
   } catch (error: any) {
     // Invalid input (unknown platform, missing field…) is the client's error.
-    const status = error?.name === "ValidationError" ? 400 : 500;
+    const status = error?.name === "ValidationError" || error instanceof VariantsError ? 400 : 500;
     res.status(status).json({ message: error?.message || "Server error" });
   }
 };
@@ -269,7 +354,7 @@ export const updatePost = async (
       res.status(404).json({ message: "Post introuvable" });
       return;
     }
-    const { content, platforms, scheduledFor, status, mediaUrl } = req.body ?? {};
+    const { content, platforms, scheduledFor, status, mediaUrl, variants } = req.body ?? {};
     if (status !== undefined && !CLIENT_STATUSES.includes(status)) {
       res.status(400).json({ message: "Statut invalide" });
       return;
@@ -289,6 +374,14 @@ export const updatePost = async (
     const changes: Record<string, unknown> = {};
     if (content !== undefined) changes.content = content;
     if (platforms !== undefined) changes.platforms = parsePlatforms(platforms);
+    // Versions follow the networks: a network taken off loses its version
+    if (variants !== undefined || platforms !== undefined) {
+      const nextPlatforms = (changes.platforms ?? existing.platforms) as unknown;
+      changes.variants = cleanVariants(
+        variants !== undefined ? variants : Object.fromEntries(existing.variants ?? []),
+        Array.isArray(nextPlatforms) ? nextPlatforms : [],
+      );
+    }
     if (scheduledFor !== undefined) changes.scheduledFor = scheduledFor;
     const unset: Record<string, ""> = { error: "" };
     if (mediaUrl) {
@@ -321,7 +414,8 @@ export const updatePost = async (
     }
     res.json(post);
   } catch (error: any) {
-    const status = ["ValidationError", "CastError"].includes(error?.name) ? 400 : 500;
+    const status =
+      ["ValidationError", "CastError"].includes(error?.name) || error instanceof VariantsError ? 400 : 500;
     res.status(status).json({ message: error?.message || "Server error" });
   }
 };

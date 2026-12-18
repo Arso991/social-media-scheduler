@@ -2,6 +2,7 @@ import axios from "axios";
 import jwt from "jsonwebtoken";
 import { decryptToken } from "../../utils/tokenCrypto.js";
 import { ProviderAuthError } from "./errors.js";
+import { textFor } from "../variants.js";
 
 // Direct Facebook integration, for Pages only: Meta's API cannot post on a
 // personal profile. A Page token obtained from a long-lived user token does
@@ -105,12 +106,12 @@ export const publishToFacebook = async (account: any, post: any) => {
   try {
     if (post.mediaUrl) {
       const { data } = await axios.post(`${graph()}/${pageId}/photos`, null, {
-        params: { url: post.mediaUrl, caption: post.content, access_token: accessToken },
+        params: { url: post.mediaUrl, caption: textFor(post, "facebook"), access_token: accessToken },
       });
       return (data.post_id ?? data.id) as string;
     }
     const { data } = await axios.post(`${graph()}/${pageId}/feed`, null, {
-      params: { message: post.content, access_token: accessToken },
+      params: { message: textFor(post, "facebook"), access_token: accessToken },
     });
     return data.id as string;
   } catch (err: any) {

@@ -2,6 +2,7 @@ import axios from "axios";
 import jwt from "jsonwebtoken";
 import { decryptToken } from "../../utils/tokenCrypto.js";
 import { ProviderAuthError } from "./errors.js";
+import { textFor } from "../variants.js";
 
 // Direct LinkedIn integration for personal profiles, using the self-serve
 // products "Sign In with LinkedIn using OpenID Connect" and "Share on LinkedIn".
@@ -137,7 +138,7 @@ export const publishToLinkedIn = async (account: any, post: any) => {
       `${API_URL}/rest/posts`,
       {
         author,
-        commentary: escapeLittleText(post.content),
+        commentary: escapeLittleText(textFor(post, "linkedin")),
         visibility: "PUBLIC",
         distribution: {
           feedDistribution: "MAIN_FEED",

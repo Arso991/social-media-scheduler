@@ -5,13 +5,16 @@ import { useTranslation } from "react-i18next";
 import { toast } from "react-hot-toast";
 import api from "../api/axios";
 import { apiErrorMessage } from "../api/errors";
-import { PLATFORMS, TONES } from "../assets/assets";
+import { TONES } from "../assets/assets";
 import type { Campaign } from "../types/types";
 import TonePicker from "../components/TonePicker";
 import AIQuota from "../components/AIQuota";
 import { isExhausted, useAIUsage } from "../hooks/useAIUsage";
 import { addDays, campaignSlots, dayKey } from "../utils/calendar";
 import { STATUS_STYLES } from "../utils/postStatus";
+import DateTimeField from "../components/DateTimeField";
+import { useAvailablePlatforms } from "../hooks/useAvailablePlatforms";
+import NoNetworkHint from "../components/NoNetworkHint";
 
 // Same limit as the server
 const MAX_POSTS = 30;
@@ -22,6 +25,8 @@ const Campaigns = () => {
   const [campaigns, setCampaigns] = useState<Campaign[]>([]);
   const [topic, setTopic] = useState("");
   const [platforms, setPlatforms] = useState<string[]>([]);
+  // Only connected networks are offered
+  const available = useAvailablePlatforms();
   const [tone, setTone] = useState(TONES[0]);
   const [start, setStart] = useState(() => dayKey(addDays(new Date(), 1)));
   const [weeks, setWeeks] = useState(2);
@@ -106,8 +111,9 @@ const Campaigns = () => {
 
         <div>
           <span className="block text-xs text-slate-500 uppercase mb-2">{t("scheduler.platforms")}</span>
+          {available.loaded && available.platforms.length === 0 && <NoNetworkHint />}
           <div className="flex flex-wrap gap-2">
-            {PLATFORMS.map((p) => {
+            {available.platforms.map((p) => {
               const active = platforms.includes(p.id);
               return (
                 <button
@@ -135,30 +141,17 @@ const Campaigns = () => {
         </div>
 
         <div className="grid grid-cols-2 gap-3">
-          <div>
-            <label htmlFor="campaign-start" className="block text-xs text-slate-500 uppercase mb-2">
-              {t("campaigns.new.start")}
-            </label>
-            <input
-              id="campaign-start"
-              type="date"
-              required
-              className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg"
-              value={start}
-              onChange={(e) => setStart(e.target.value)}
-            />
-          </div>
-          <div>
-            <label htmlFor="campaign-time" className="block text-xs text-slate-500 uppercase mb-2">
-              {t("campaigns.new.time")}
-            </label>
-            <input
-              id="campaign-time"
-              type="time"
-              required
-              className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg"
-              value={time}
-              onChange={(e) => setTime(e.target.value)}
+          <div className="col-span-2">
+            <DateTimeField
+              idPrefix="campaign"
+              label={t("campaigns.new.start")}
+              date={start}
+              time={time}
+              showRelative={false}
+              onChange={(d, h) => {
+                setStart(d);
+                setTime(h);
+              }}
             />
           </div>
           <div>

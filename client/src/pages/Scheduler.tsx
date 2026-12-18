@@ -4,7 +4,6 @@ import { PLATFORMS } from "../assets/assets";
 import {
   ArrowRightIcon,
   CalendarIcon,
-  ClockIcon,
   ImageIcon,
   SendIcon,
   XIcon,
@@ -15,6 +14,9 @@ import { toast } from "react-hot-toast";
 import { useTranslation } from "react-i18next";
 import { formatDateTime } from "../i18n/format";
 import ImagePicker, { type PickedImage } from "../components/ImagePicker";
+import DateTimeField from "../components/DateTimeField";
+import { useAvailablePlatforms } from "../hooks/useAvailablePlatforms";
+import NoNetworkHint from "../components/NoNetworkHint";
 
 const Scheduler = () => {
   const { t } = useTranslation();
@@ -28,6 +30,8 @@ const Scheduler = () => {
   });
   const [scheduledTime, setScheduledTime] = useState("");
   const [selectedPlatforms, setSelectedPlatforms] = useState<string[]>([]);
+  // Only connected networks are offered
+  const available = useAvailablePlatforms();
   const [mediaFile, setMediaFile] = useState<File | null>(null);
   // A free stock photo or AI image, already stored by the server
   const [picked, setPicked] = useState<PickedImage | null>(null);
@@ -138,8 +142,9 @@ const Scheduler = () => {
               <span className="block text-xs text-slate-500 uppercase mb-2">
                 {t("scheduler.platforms")}
               </span>
+              {available.loaded && available.platforms.length === 0 && <NoNetworkHint />}
               <div className="flex flex-wrap gap-3">
-                {PLATFORMS.map((p) => {
+                {available.platforms.map((p) => {
                   const active = selectedPlatforms.includes(p.id);
 
                   return (
@@ -267,47 +272,16 @@ const Scheduler = () => {
               )}
             </div>
             {/* Date & Time */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div>
-                <label
-                  htmlFor="scheduled-date"
-                  className="block text-xs text-slate-500 uppercase mb-2"
-                >
-                  {t("scheduler.date")}
-                </label>
-                <div className="relative">
-                  <CalendarIcon className="size-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-auto" />
-                  <input
-                    id="scheduled-date"
-                    type="date"
-                    required
-                    className="w-full pl-10 py-2.5 bg-slate-50 border border-slate-200 rounded-lg text-slate-900 text-sm outline-none"
-                    value={scheduledDate}
-                    onChange={(e) => setScheduledDate(e.target.value)}
-                  />
-                </div>
-              </div>
-
-              <div>
-                <label
-                  htmlFor="scheduled-time"
-                  className="block text-xs text-slate-500 uppercase mb-2"
-                >
-                  {t("scheduler.time")}
-                </label>
-                <div className="relative">
-                  <ClockIcon className="size-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-auto" />
-                  <input
-                    id="scheduled-time"
-                    type="time"
-                    required
-                    className="w-full pl-10 py-2.5 bg-slate-50 border border-slate-200 rounded-lg text-slate-900 text-sm outline-none"
-                    value={scheduledTime}
-                    onChange={(e) => setScheduledTime(e.target.value)}
-                  />
-                </div>
-              </div>
-            </div>
+            <DateTimeField
+              idPrefix="scheduled"
+              label={t("dateField.when")}
+              date={scheduledDate}
+              time={scheduledTime}
+              onChange={(d, h) => {
+                setScheduledDate(d);
+                setScheduledTime(h);
+              }}
+            />
             <label className="flex items-center gap-2 text-sm text-slate-600">
               <input
                 type="checkbox"

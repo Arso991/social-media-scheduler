@@ -56,6 +56,15 @@ describe("OAuth state", () => {
 });
 
 describe("publishToLinkedIn", () => {
+  it("publishes the LinkedIn version of the text when there is one", async () => {
+    mockedAxios.post.mockResolvedValueOnce({ headers: { "x-restli-id": "urn:li:share:2" } });
+
+    await publishToLinkedIn(account(), { content: "Principal", variants: new Map([["linkedin", "Version LinkedIn"]]) });
+
+    const [, body] = mockedAxios.post.mock.calls[0] as any[];
+    expect(body.commentary).toBe("Version LinkedIn");
+  });
+
   it("publishes a text post as the member and returns the post URN", async () => {
     mockedAxios.post.mockResolvedValueOnce({ headers: { "x-restli-id": "urn:li:share:1" } });
 

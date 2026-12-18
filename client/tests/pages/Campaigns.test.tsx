@@ -67,7 +67,9 @@ describe("Campaigns page", () => {
       data:
         url === "/api/campaigns"
           ? [{ ...campaign, counts: { draft: 2, published: 1 } }]
-          : { campaign, posts: [draft("p1", 17, "teasing", "Bientôt…")] },
+          : url === "/api/accounts"
+            ? [{ _id: "a1", platform: "linkedin", status: "connected" }]
+            : { campaign, posts: [draft("p1", 17, "teasing", "Bientôt…")] },
     }));
   });
 
@@ -87,7 +89,7 @@ describe("Campaigns page", () => {
     expect(screen.getByText("6 posts, du 17 décembre au 28 décembre")).toBeInTheDocument();
 
     await userEvent.type(screen.getByLabelText("Thème de la campagne"), "Lancement de ma boutique de wax");
-    await userEvent.click(screen.getByRole("button", { name: "LinkedIn" }));
+    await userEvent.click(await screen.findByRole("button", { name: "LinkedIn" }));
     await userEvent.click(screen.getByRole("button", { name: /Générer le plan/ }));
 
     await waitFor(() => expect(screen.getByText("Lancement de ma boutique de wax")).toBeInTheDocument());
