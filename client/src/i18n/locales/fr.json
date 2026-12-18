@@ -290,7 +290,7 @@
   },
   "composer": {
     "title": "Que créons-nous aujourd'hui ?",
-    "placeholder": "Décrivez votre idée… (par exemple : un post sur le lancement de nos nouveaux grains de café écoresponsables)",
+    "placeholder": "Décrivez votre idée… (par exemple : trois erreurs courantes dans mon métier, et comment les éviter)",
     "languageHint": "Les textes sont rédigés en français, sauf si vous demandez une autre langue dans votre idée.",
     "aiImage": "Image IA",
     "generate": "Générer",
