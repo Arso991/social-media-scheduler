@@ -5,6 +5,8 @@ import MediaField from "../components/MediaField";
 import AIQuota from "../components/AIQuota";
 import DateTimeField from "../components/DateTimeField";
 import VariantEditor, { type VariantValue } from "../components/VariantEditor";
+import ImagePreview from "../components/ImagePreview";
+import type { PickedImage } from "../components/ImagePicker";
 import { isExhausted, useAIUsage } from "../hooks/useAIUsage";
 import type { Post } from "../types/types";
 import { useAvailablePlatforms } from "../hooks/useAvailablePlatforms";
@@ -63,6 +65,7 @@ const AIComposer = () => {
 
   //Scheduling state
   const [activeGeneration, setActiveGeneration] = useState<Post | null>(null);
+  const [preview, setPreview] = useState<string | null>(null);
   // The texts as edited in the scheduling window
   const [draft, setDraft] = useState<VariantValue>({ content: "", variants: {} });
   const [selectedPlatforms, setSelectedPlatforms] = useState<string[]>([]);
@@ -125,6 +128,23 @@ const AIComposer = () => {
     try {
       const { data } = await api.patch(`/api/posts/generations/${gen._id}`, draft);
       setGenerations((list) => list.map((g) => (g._id === gen._id ? { ...g, ...data, post: g.post } : g)));
+    } catch (error) {
+      const saveError = error as { response?: { data?: { message?: string } } };
+      toast.error(saveError.response?.data?.message || t("composer.errors.saveFailed"));
+    }
+  };
+
+  // The image is already stored: it is kept on the generation at once, so
+  // closing without scheduling does not lose it
+  const changeImage = async (image: PickedImage | null) => {
+    const gen = activeGeneration;
+    if (!gen) return;
+    const media = { mediaUrl: image?.mediaUrl ?? "", mediaType: image?.mediaType ?? null };
+    const keep = (g: Post) => (g._id === gen._id ? { ...g, ...media } : g);
+    setActiveGeneration((current) => (current ? keep(current) : current));
+    setGenerations((list) => list.map(keep));
+    try {
+      await api.patch(`/api/posts/generations/${gen._id}`, { mediaUrl: image?.mediaUrl ?? null });
     } catch (error) {
       const saveError = error as { response?: { data?: { message?: string } } };
       toast.error(saveError.response?.data?.message || t("composer.errors.saveFailed"));
@@ -382,13 +402,19 @@ const AIComposer = () => {
                 )}
 
                 {shown.mediaUrl && shown.mediaType !== "video" && (
-                  <div className="rounded-xl overflow-hidden border border-slate-50 bg-slate-50">
+                  <button
+                    type="button"
+                    onClick={() => setPreview(shown.mediaUrl!)}
+                    aria-label={t("images.enlarge")}
+                    title={t("images.enlarge")}
+                    className="block w-full rounded-xl overflow-hidden border border-slate-50 bg-slate-50 cursor-zoom-in focus-visible:ring-2 focus-visible:ring-brand-500 outline-none"
+                  >
                     <img
                       src={shown.mediaUrl}
                       alt={t("composer.generatedImage")}
                       className="w-full aspect-video object-cover opacity-90 group-hover:opacity-100 transition-opacity"
                     />
-                  </div>
+                  </button>
                 )}
 
                 {post ? (
@@ -442,6 +468,8 @@ const AIComposer = () => {
         </div>
       </div>
       {/* Scheduler Modal */}
+      {preview && <ImagePreview src={preview} onClose={() => setPreview(null)} />}
+
       {activeGeneration && (
         <div className="fixed inset-0 min-h-screen z-50 flex items-center justify-center p-4 bg-slate-900/40 backdrop-blur-md animate-in fade-in duration-300">
           <div
@@ -484,13 +512,7 @@ const AIComposer = () => {
                   mediaType={activeGeneration.mediaType}
                   query={activeGeneration.imageKeywords}
                   prompt={activeGeneration.imagePrompt}
-                  onChange={(image) =>
-                    setActiveGeneration({
-                      ...activeGeneration,
-                      mediaUrl: image?.mediaUrl ?? "",
-                      mediaType: image?.mediaType ?? null,
-                    })
-                  }
+                  onChange={changeImage}
                 />
               </div>
             </div>

@@ -28,7 +28,10 @@
     "current": "Image du post",
     "add": "Ajouter une image",
     "change": "Changer",
-    "remove": "Retirer"
+    "remove": "Retirer",
+    "enlarge": "Agrandir l'image",
+    "preview": "Aperçu de l'image",
+    "closePreview": "Fermer l'aperçu"
   },
   "nav": {
     "dashboard": "Tableau de bord",

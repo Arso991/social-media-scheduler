@@ -1,7 +1,8 @@
 import { useState } from "react";
-import { ImagePlusIcon, RefreshCwIcon, Trash2Icon } from "lucide-react";
+import { ImagePlusIcon, RefreshCwIcon, Trash2Icon, ZoomInIcon } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import ImagePicker, { type PickedImage } from "./ImagePicker";
+import ImagePreview from "./ImagePreview";
 
 interface MediaFieldProps {
   mediaUrl?: string | null;
@@ -16,16 +17,28 @@ interface MediaFieldProps {
 const MediaField = ({ mediaUrl, mediaType, onChange, query, prompt }: MediaFieldProps) => {
   const { t } = useTranslation();
   const [picking, setPicking] = useState(false);
+  const [previewing, setPreviewing] = useState(false);
 
   return (
     <div>
       {mediaUrl ? (
         <div className="flex items-center gap-3">
-          {mediaType === "video" ? (
-            <video src={mediaUrl} className="size-20 rounded-md object-cover bg-slate-100" muted />
-          ) : (
-            <img src={mediaUrl} alt={t("images.current")} className="size-20 rounded-md object-cover bg-slate-100" />
-          )}
+          <button
+            type="button"
+            onClick={() => setPreviewing(true)}
+            aria-label={t("images.enlarge")}
+            title={t("images.enlarge")}
+            className="group/preview relative shrink-0 size-20 rounded-md overflow-hidden bg-slate-100 focus-visible:ring-2 focus-visible:ring-brand-500 outline-none"
+          >
+            {mediaType === "video" ? (
+              <video src={mediaUrl} className="size-full object-cover" muted />
+            ) : (
+              <img src={mediaUrl} alt={t("images.current")} className="size-full object-cover" />
+            )}
+            <span className="absolute inset-0 flex items-center justify-center bg-slate-900/0 group-hover/preview:bg-slate-900/40 transition-colors">
+              <ZoomInIcon className="size-5 text-white opacity-0 group-hover/preview:opacity-100 transition-opacity" aria-hidden />
+            </span>
+          </button>
           <div className="flex flex-wrap gap-2">
             <button type="button" onClick={() => setPicking(true)} className="inline-flex items-center justify-center gap-2 px-4 py-2 border border-slate-200 text-slate-600 hover:bg-slate-50 rounded-lg text-sm">
               <RefreshCwIcon className="size-4" aria-hidden />
@@ -42,6 +55,9 @@ const MediaField = ({ mediaUrl, mediaType, onChange, query, prompt }: MediaField
           <ImagePlusIcon className="size-4" aria-hidden />
           {t("images.add")}
         </button>
+      )}
+      {previewing && mediaUrl && (
+        <ImagePreview src={mediaUrl} video={mediaType === "video"} onClose={() => setPreviewing(false)} />
       )}
       {picking && (
         <ImagePicker
