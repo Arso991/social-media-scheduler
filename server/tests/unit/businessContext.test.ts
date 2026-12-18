@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { businessContext, cleanBusiness, InvalidBusinessError } from "../../services/ai/businessContext.js";
+import { authorContext, businessContext, cleanBusiness, InvalidBusinessError } from "../../services/ai/businessContext.js";
 
 describe("cleanBusiness", () => {
   it("keeps a known sector and a tidy description", () => {
@@ -48,6 +48,21 @@ describe("businessContext", () => {
     const text = businessContext({ sector: "food", description: "Maquis à Abidjan" });
     expect(text).toContain("Sector: restauration, alimentation.");
     expect(text).toContain('"""Maquis à Abidjan"""');
+    expect(text).toMatch(/Never invent facts/);
+  });
+});
+
+describe("authorContext", () => {
+  it("says nothing when the user said nothing", () => {
+    expect(authorContext(undefined)).toBe("");
+  });
+
+  it("presents the field as the author's expertise, not something to sell", () => {
+    const text = authorContext({ sector: "other", customSector: "Développement web", description: "Sites pour PME" });
+    expect(text).toContain('"""Développement web"""');
+    expect(text).toContain('"""Sites pour PME"""');
+    expect(text).toMatch(/expertise/);
+    expect(text).not.toMatch(/customers/);
     expect(text).toMatch(/Never invent facts/);
   });
 });

@@ -8,7 +8,7 @@ import { AIUnavailableError, cleanTone, generateJSON } from "../services/ai/text
 import { generateAIImage, isAIImageConfigured } from "../services/images/cloudflare.js";
 import { AI_FOLDER, storeBuffer } from "../services/images/storage.js";
 import { QuotaExceededError, withQuota } from "../services/aiQuota.js";
-import { businessContext } from "../services/ai/businessContext.js";
+import { authorContext } from "../services/ai/businessContext.js";
 import { toEnglishImagePrompt } from "../services/ai/imagePrompt.js";
 import { cleanVariants, VARIANT_PLATFORMS, VariantsError } from "../services/variants.js";
 
@@ -40,11 +40,16 @@ const parsePlatforms = (platforms: unknown) => {
 // How each network's version is written (the model is asked for 260
 // characters on X so the hashtags still fit in its 280)
 const NETWORK_RULES: Record<string, string> = {
-  linkedin: "longer and professional, short paragraphs, 3 to 5 relevant hashtags at the end",
-  instagram: "a hook in the very first line, emojis, airy layout with line breaks, 5 to 10 relevant hashtags",
-  facebook: "short and conversational, ends with a question that invites comments, 1 or 2 hashtags",
+  linkedin: "about 1200 to 2000 characters, professional, short paragraphs, 3 to 5 relevant hashtags at the end",
+  instagram: "about 600 to 1500 characters, a hook in the very first line, emojis, airy layout with line breaks, 5 to 10 relevant hashtags",
+  facebook: "about 400 to 900 characters, conversational, 1 or 2 hashtags",
   twitter: "260 characters at most in total, hashtags included (X refuses more than 280), 1 or 2 hashtags",
 };
+
+// What every post is: the author sharing what they know, never an advert
+// unless the request itself asks for one
+const WRITING_RULES = `Write as the author sharing what they know with their community: develop the topic with substance (explanations, concrete examples, practical advice the reader can use), not a teaser.
+No sales pitch: do not offer the author's services, do not invite readers to hire, contact or buy from them, and do not end with a call to action such as "contactez-moi" or "faisons…", unless the request itself asks to promote something. A natural question to the readers is fine.`
 
 // The networks a version is asked for: known ones, each once, in order
 const askedPlatforms = (value: unknown): string[] =>
@@ -69,7 +74,8 @@ export const generatePost = async (
     const platforms = askedPlatforms(req.body?.platforms);
     const request = `Write ${platforms.length ? "social media posts" : "a social media post"} based on this request: """${prompt.trim().slice(0, 2000)}""".
 Tone: ${tone}.
-${businessContext(req.user.business)}`;
+${WRITING_RULES}
+${authorContext(req.user.business)}`;
     const imageFields = `"imagePrompt": a precise description in French, 1 or 2 sentences, of a photo that would go with the post (subject, place, colours, mood; no text in the image), "imageKeywords": 2 or 3 simple French keywords to search a stock photo for this post`;
 
     const draft = await withQuota(req.user._id, "text", () => generateJSON(
@@ -80,7 +86,7 @@ ${platforms.map((p) => `- "${p}": ${NETWORK_RULES[p]}`).join("\n")}
 Write every version in French, unless the request explicitly asks for another language.
 Answer with JSON only: {"variants": {${platforms.map((p) => `"${p}": the ${p} version`).join(", ")}}, ${imageFields}}`
         : `${request}
-Include 2 to 4 relevant hashtags.
+About 600 to 1200 characters. Include 2 to 4 relevant hashtags.
 Write the post in French, unless the request explicitly asks for another language.
 Answer with JSON only: {"content": the post, ${imageFields}}`,
       (raw: any) => {
@@ -216,6 +222,47 @@ export const updateGeneration = async (
   } catch (error: any) {
     const status = error instanceof VariantsError ? 400 : 500;
     res.status(status).json({ message: error?.message || "Server error" });
+  }
+};
+
+// Free a media of ours once no post nor AI generation uses it any more
+const freeMediaIfUnused = async (mediaUrl?: string | null): Promise<void> => {
+  const asset = assetFromUrl(mediaUrl);
+  if (!asset) return;
+  const [post, generation] = await Promise.all([
+    Post.exists({ mediaUrl }),
+    Generation.exists({ mediaUrl }),
+  ]);
+  if (post || generation) return;
+  cloudinary.uploader
+    .destroy(asset.publicId, { resource_type: asset.resourceType })
+    .catch((error: any) => console.error("Cloudinary : échec de suppression", error?.message));
+};
+
+// Delete a generation never scheduled (or whose post was deleted)
+// DELETE /api/posts/generations/:id
+export const deleteGeneration = async (
+  req: Request & { user?: any },
+  res: Response,
+): Promise<void> => {
+  try {
+    const generation = isValidObjectId(String(req.params.id))
+      ? await Generation.findOne({ _id: String(req.params.id), user: req.user._id })
+      : null;
+    if (!generation) {
+      res.status(404).json({ message: "Génération introuvable" });
+      return;
+    }
+    // Once scheduled, the post is what gets deleted
+    if (generation.post && (await Post.exists({ _id: generation.post }))) {
+      res.status(409).json({ message: ALREADY_SCHEDULED });
+      return;
+    }
+    await generation.deleteOne();
+    await freeMediaIfUnused(generation.mediaUrl);
+    res.status(204).end();
+  } catch (error: any) {
+    res.status(500).json({ message: error?.message || "Server error" });
   }
 };
 
@@ -447,19 +494,7 @@ export const deletePost = async (
     // Its generation can be scheduled again
     await Generation.updateMany({ post: post._id }, { $unset: { post: "" } });
 
-    // Free the media unless an AI generation or another post still uses it
-    const asset = assetFromUrl(post.mediaUrl);
-    if (asset) {
-      const [otherPost, generation] = await Promise.all([
-        Post.exists({ mediaUrl: post.mediaUrl }),
-        Generation.exists({ mediaUrl: post.mediaUrl }),
-      ]);
-      if (!otherPost && !generation) {
-        cloudinary.uploader
-          .destroy(asset.publicId, { resource_type: asset.resourceType })
-          .catch((error: any) => console.error("Cloudinary : échec de suppression", error?.message));
-      }
-    }
+    await freeMediaIfUnused(post.mediaUrl);
     res.status(204).end();
   } catch (error: any) {
     res.status(500).json({ message: error?.message || "Server error" });

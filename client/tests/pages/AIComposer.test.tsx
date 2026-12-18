@@ -7,7 +7,7 @@ import api from "../../src/api/axios";
 import { logIn, renderAt } from "../render";
 
 vi.mock("../../src/api/axios", () => ({
-  default: { get: vi.fn(), post: vi.fn(), patch: vi.fn(), defaults: { headers: { common: {} } } },
+  default: { get: vi.fn(), post: vi.fn(), patch: vi.fn(), delete: vi.fn(), defaults: { headers: { common: {} } } },
 }));
 vi.mock("react-hot-toast", () => ({
   toast: { success: vi.fn(), error: vi.fn(), loading: vi.fn() },
@@ -115,6 +115,7 @@ describe("AI composer, once a generation is scheduled", () => {
       "/calendar?date=2026-12-18&post=p1",
     );
     expect(screen.queryByRole("button", { name: "Programmer" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Supprimer/ })).not.toBeInTheDocument();
   });
 
   it("sends the generation with the post it schedules, then marks it scheduled", async () => {
@@ -288,5 +289,44 @@ describe("AI composer, from a post that worked", () => {
 
     await waitFor(() => expect(screen.getByTestId("address").textContent).toBe(""));
     expect(screen.getByRole("textbox", { name: "Que créons-nous aujourd'hui ?" })).toHaveValue("Encore du café");
+  });
+});
+
+describe("AI composer, deleting a generation", () => {
+  const generation = {
+    _id: "g1",
+    prompt: "Café",
+    content: "Un texte que je ne garde pas",
+    tone: "Professional",
+    createdAt: "2026-12-17T10:00:00.000Z",
+  };
+
+  beforeEach(() => {
+    logIn();
+    vi.mocked(api.get).mockReset().mockImplementation(async (url: string) => ({
+      data: url === "/api/usage" ? usage(0) : url === "/api/accounts" ? CONNECTED : [generation],
+    }));
+    vi.mocked(api.delete).mockReset().mockResolvedValue({ data: null });
+  });
+
+  it("deletes a generation never scheduled, after confirmation", async () => {
+    renderAt("/ai-composer", routes);
+
+    await userEvent.click(await screen.findByRole("button", { name: "Supprimer cette rédaction" }));
+    const dialog = screen.getByRole("alertdialog", { name: "Supprimer cette rédaction ?" });
+    await userEvent.click(within(dialog).getByRole("button", { name: "Supprimer" }));
+
+    expect(api.delete).toHaveBeenCalledWith("/api/posts/generations/g1");
+    await waitFor(() => expect(screen.queryByText("Un texte que je ne garde pas")).not.toBeInTheDocument());
+  });
+
+  it("keeps it when the confirmation is cancelled", async () => {
+    renderAt("/ai-composer", routes);
+
+    await userEvent.click(await screen.findByRole("button", { name: "Supprimer cette rédaction" }));
+    await userEvent.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "Annuler" }));
+
+    expect(api.delete).not.toHaveBeenCalled();
+    expect(screen.getByText("Un texte que je ne garde pas")).toBeInTheDocument();
   });
 });

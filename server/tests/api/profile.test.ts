@@ -79,7 +79,7 @@ describe("onboarding and business profile", () => {
     expect((await User.findById(user._id))?.onboardingDone).toBe(true);
   });
 
-  it("writes posts as the user's business", async () => {
+  it("writes posts from the user's field of expertise", async () => {
     const { auth } = await createUser({
       business: { sector: "food", description: "Maquis à Abidjan, attiéké poisson" },
     });

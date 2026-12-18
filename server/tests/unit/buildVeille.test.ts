@@ -8,7 +8,7 @@ import {
   searchSector,
   summarizeWeb,
 } from "../../services/veille/buildVeille.js";
-import { businessContext } from "../../services/ai/businessContext.js";
+import { authorContext } from "../../services/ai/businessContext.js";
 import { createPost, createUser } from "../helpers.js";
 
 vi.mock("../../services/veille/tavily.js", () => ({ searchWeb: vi.fn() }));
@@ -141,7 +141,7 @@ describe("buildPersonalPart", () => {
     expect(prompt).toContain("Post 5");
     expect(prompt).toContain("Post 0");
     expect(prompt).not.toContain("Post LinkedIn seul");
-    expect(prompt).toContain(businessContext(business));
+    expect(prompt).toContain(authorContext(business));
     expect(prompt).toContain("Le filtre revient.");
   });
 
