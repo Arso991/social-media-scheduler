@@ -42,7 +42,9 @@ describe("Facebook OAuth", () => {
     expect(url.origin + url.pathname).toBe("https://www.facebook.com/v26.0/dialog/oauth");
     expect(url.searchParams.get("client_id")).toBe("app-id");
     expect(url.searchParams.get("redirect_uri")).toBe("http://api.test/api/oauth/facebook/callback");
-    expect(url.searchParams.get("scope")).toBe("pages_show_list,pages_manage_posts,pages_read_engagement");
+    expect(url.searchParams.get("scope")).toBe(
+      "pages_show_list,pages_manage_posts,pages_read_engagement,business_management",
+    );
     expect(verifyFacebookState(url.searchParams.get("state")!)).toMatchObject({
       uid: "user-1",
       origin: "http://app.test",

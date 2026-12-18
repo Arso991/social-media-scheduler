@@ -8,7 +8,9 @@ import { ProviderAuthError } from "./errors.js";
 // not expire; it stops working only if the user removes the app or loses the
 // Page, which Graph reports with error code 190.
 
-const SCOPES = "pages_show_list,pages_manage_posts,pages_read_engagement";
+// business_management: without it, /me/accounts leaves out the Pages owned
+// by a business portfolio (Meta Business Suite), which most Pages now are.
+const SCOPES = "pages_show_list,pages_manage_posts,pages_read_engagement,business_management";
 
 // Each Graph version lives about two years: bump it when Meta retires it.
 const apiVersion = () => process.env.FACEBOOK_API_VERSION || "v26.0";
@@ -80,6 +82,16 @@ export const listFacebookPages = async (userToken: string): Promise<FacebookPage
     accessToken: p.access_token,
     picture: p.picture?.data?.url,
   }));
+};
+
+// For the logs when no Page comes back: which permissions the user granted
+export const grantedFacebookPermissions = async (userToken: string) => {
+  const { data } = await axios.get(`${graph()}/me/permissions`, {
+    params: { access_token: userToken },
+  });
+  return (data.data ?? [])
+    .filter((p: any) => p.status === "granted")
+    .map((p: any) => p.permission as string);
 };
 
 // Publishes on the Page and returns Facebook's post id.
