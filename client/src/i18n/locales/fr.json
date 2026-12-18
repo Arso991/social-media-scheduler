@@ -43,7 +43,8 @@
     "signOutConfirm": {
       "title": "Se déconnecter de {{appName}} ?",
       "message": "Vos posts programmés seront quand même publiés à l'heure prévue."
-    }
+    },
+    "stats": "Statistiques"
   },
   "layout": {
     "titles": {
@@ -53,7 +54,8 @@
       "calendar": "Calendrier",
       "campaigns": "Campagnes",
       "composer": "Compositeur IA",
-      "settings": "Paramètres"
+      "settings": "Paramètres",
+      "stats": "Statistiques"
     }
   },
   "platforms": {
@@ -604,5 +606,58 @@
   "networks": {
     "none": "Aucun réseau connecté.",
     "connect": "Connecter un réseau"
+  },
+  "stats": {
+    "title": "Statistiques",
+    "intro": "Ce qui a le mieux marché sur Facebook et Instagram, pour refaire pareil.",
+    "updating": "Mise à jour des chiffres…",
+    "loading": "Chargement des statistiques",
+    "loadError": "Impossible de charger les statistiques.",
+    "retry": "Réessayer",
+    "period": "Période",
+    "days_one": "{{count}} jour",
+    "days_other": "{{count}} jours",
+    "empty": "Aucun post publié sur Facebook ou Instagram pendant cette période.",
+    "emptyAction": "Rédiger un post",
+    "metrics": {
+      "views": "Vues",
+      "reactions": "Réactions",
+      "comments": "Commentaires",
+      "shares": "Partages",
+      "engagement": "Engagement"
+    },
+    "viewsPending": "Vues disponibles après validation par Meta. Reconnectez Facebook et Instagram pour les autoriser.",
+    "best": "Vos meilleurs posts",
+    "redo": "Refaire dans ce style",
+    "redoPrompt": "Un nouveau post dans la même veine que celui-ci, qui a bien marché : « {{text}} »",
+    "engagementCount_one": "{{count}} interaction",
+    "engagementCount_other": "{{count}} interactions",
+    "viewsCount_one": "{{count}} vue",
+    "viewsCount_other": "{{count}} vues",
+    "all_one": "{{count}} post publié",
+    "all_other": "Les {{count}} posts publiés",
+    "sortBy": "Trier par",
+    "soon": "LinkedIn et X : statistiques bientôt disponibles.",
+    "chart": {
+      "empty": "Pas encore de chiffres sur cette période",
+      "weekOf": "Semaine du {{date}}",
+      "value": "{{name}} : {{value}}",
+      "period": {
+        "day": "Jour",
+        "week": "Semaine"
+      },
+      "title": {
+        "engagement_day_one": "Engagement par jour : {{count}} au total",
+        "engagement_day_other": "Engagement par jour : {{count}} au total",
+        "engagement_week_one": "Engagement par semaine : {{count}} au total",
+        "engagement_week_other": "Engagement par semaine : {{count}} au total",
+        "views_day_one": "Vues par jour : {{count}} au total",
+        "views_day_other": "Vues par jour : {{count}} au total",
+        "views_week_one": "Vues par semaine : {{count}} au total",
+        "views_week_other": "Vues par semaine : {{count}} au total"
+      },
+      "heading": "Évolution",
+      "metric": "Mesure affichée"
+    }
   }
 }

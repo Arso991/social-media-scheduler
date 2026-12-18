@@ -6,6 +6,7 @@ import {
   exchangeInstagramCode,
   getInstagramAuthUrl,
   getInstagramProfile,
+  getInstagramMediaStats,
   NoInstagramAccountError,
   instagramImageUrl,
   publishToInstagram,
@@ -200,5 +201,60 @@ describe("publishToInstagram", () => {
     const error = await publishToInstagram(account(), { content: "x", mediaUrl: IMAGE }).catch((e) => e);
     expect(error).toBeInstanceOf(InstagramAuthError);
     expect(error).toBeInstanceOf(ProviderAuthError);
+  });
+});
+
+describe("getInstagramMediaStats", () => {
+  const graphError = (code: number, status = 400) =>
+    Object.assign(new Error("Graph error"), { response: { status, data: { error: { code, message: "x" } } } });
+
+  it("reads likes, comments, views, shares and saves of a media", async () => {
+    mockedAxios.get
+      .mockResolvedValueOnce({ data: { like_count: 30, comments_count: 4 } })
+      .mockResolvedValueOnce({
+        data: {
+          data: [
+            { name: "views", values: [{ value: 900 }] },
+            { name: "shares", values: [{ value: 5 }] },
+            { name: "saved", values: [{ value: 7 }] },
+          ],
+        },
+      });
+
+    const stats = await getInstagramMediaStats(account(), "media-9");
+
+    expect(stats).toEqual({ views: 900, reactions: 30, comments: 4, shares: 5, saves: 7 });
+    expect(mockedAxios.get.mock.calls[0]).toEqual([
+      `${GRAPH}/media-9`,
+      { params: { fields: "like_count,comments_count", access_token: "ig-token" } },
+    ]);
+    expect(mockedAxios.get.mock.calls[1]).toEqual([
+      `${GRAPH}/media-9/insights`,
+      { params: { metric: "views,shares,saved", access_token: "ig-token" } },
+    ]);
+  });
+
+  it("keeps likes and comments when insights are not allowed yet", async () => {
+    mockedAxios.get
+      .mockResolvedValueOnce({ data: { like_count: 30, comments_count: 4 } })
+      .mockRejectedValueOnce(graphError(10, 403));
+
+    expect(await getInstagramMediaStats(account(), "m")).toEqual({
+      views: null, reactions: 30, comments: 4, shares: null, saves: null,
+    });
+  });
+
+  it("fails, instead of forgetting the insights, when Meta errs", async () => {
+    mockedAxios.get
+      .mockResolvedValueOnce({ data: { like_count: 30, comments_count: 4 } })
+      .mockRejectedValueOnce(Object.assign(new Error("boom"), { response: { status: 500, data: {} } }));
+
+    await expect(getInstagramMediaStats(account(), "m")).rejects.toThrow();
+  });
+
+  it("reports a revoked token as an auth error", async () => {
+    mockedAxios.get.mockRejectedValueOnce(graphError(190));
+
+    await expect(getInstagramMediaStats(account(), "m")).rejects.toBeInstanceOf(InstagramAuthError);
   });
 });

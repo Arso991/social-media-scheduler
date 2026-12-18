@@ -3,6 +3,7 @@ import jwt from "jsonwebtoken";
 import { decryptToken } from "../../utils/tokenCrypto.js";
 import { ProviderAuthError } from "./errors.js";
 import { textFor } from "../variants.js";
+import { insightValue, insightsUnavailable, type PostMetrics } from "../stats/metrics.js";
 
 // Direct Facebook integration, for Pages only: Meta's API cannot post on a
 // personal profile. A Page token obtained from a long-lived user token does
@@ -11,7 +12,7 @@ import { textFor } from "../variants.js";
 
 // business_management: without it, /me/accounts leaves out the Pages owned
 // by a business portfolio (Meta Business Suite), which most Pages now are.
-const SCOPES = "pages_show_list,pages_manage_posts,pages_read_engagement,business_management";
+const SCOPES = "pages_show_list,pages_manage_posts,pages_read_engagement,business_management,read_insights";
 
 // Each Graph version lives about two years: bump it when Meta retires it.
 const apiVersion = () => process.env.FACEBOOK_API_VERSION || "v26.0";
@@ -121,6 +122,41 @@ export const publishToFacebook = async (account: any, post: any) => {
     }
     if (graphError?.message) {
       throw new Error(`Facebook : ${graphError.message}`);
+    }
+    throw err;
+  }
+};
+
+// A published post's figures. Views need `read_insights`: without it they
+// stay null and the counts are still returned.
+export const getFacebookPostStats = async (account: any, postId: string): Promise<PostMetrics> => {
+  const accessToken = decryptToken(account.accessToken);
+  try {
+    const { data } = await axios.get(`${graph()}/${postId}`, {
+      params: {
+        fields: "reactions.summary(total_count).limit(0),comments.summary(total_count).limit(0),shares",
+        access_token: accessToken,
+      },
+    });
+    let views: number | null = null;
+    try {
+      const { data: insights } = await axios.get(`${graph()}/${postId}/insights`, {
+        params: { metric: "post_media_view", access_token: accessToken },
+      });
+      views = insightValue(insights, "post_media_view");
+    } catch (err: any) {
+      if (!insightsUnavailable(err)) throw err;
+    }
+    return {
+      views,
+      reactions: data?.reactions?.summary?.total_count ?? null,
+      comments: data?.comments?.summary?.total_count ?? null,
+      shares: data?.shares?.count ?? 0,
+      saves: null,
+    };
+  } catch (err: any) {
+    if (err?.response?.data?.error?.code === 190 || err?.response?.status === 401) {
+      throw new FacebookAuthError("Accès Facebook refusé, reconnectez la Page");
     }
     throw err;
   }

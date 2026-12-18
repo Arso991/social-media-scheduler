@@ -22,7 +22,7 @@ import api from "../api/axios";
 import { toast } from "react-hot-toast";
 import { useTranslation } from "react-i18next";
 import { formatDateTime } from "../i18n/format";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { dayKey } from "../utils/calendar";
 import { STATUS_STYLES } from "../utils/postStatus";
 
@@ -32,8 +32,10 @@ const draftChanged = (gen: Post, draft: VariantValue) =>
 // Sent to the server as is; the labels come from the translations.
 const AIComposer = () => {
   const { t } = useTranslation();
-  const [prompt, setPrompt] = useState("");
-  const [tone, setTone] = useState(TONES[0]);
+  // "Refaire dans ce style" (statistics) opens the page with an idea and a tone
+  const [searchParams] = useSearchParams();
+  const [prompt, setPrompt] = useState(() => searchParams.get("idea") ?? "");
+  const [tone, setTone] = useState(() => searchParams.get("tone") || TONES[0]);
   const [generateImage, setGenerateImage] = useState(true);
   const [loading, setLoading] = useState(false);
   const [generations, setGenerations] = useState<Post[]>([]);

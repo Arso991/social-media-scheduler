@@ -3,6 +3,7 @@ import jwt from "jsonwebtoken";
 import { decryptToken } from "../../utils/tokenCrypto.js";
 import { ProviderAuthError } from "./errors.js";
 import { textFor } from "../variants.js";
+import { insightValue, insightsUnavailable, type PostMetrics } from "../stats/metrics.js";
 
 // Direct Instagram integration through "Instagram API with Unified Login",
 // the only setup Meta offers new apps: the user logs in with Instagram or
@@ -154,6 +155,37 @@ export const publishToInstagram = async (
     }
     if (graphError?.message) {
       throw new Error(`Instagram : ${graphError.message}`);
+    }
+    throw err;
+  }
+};
+
+// A published media's figures. Views, shares and saves need
+// `instagram_manage_insights`: without it they stay null.
+export const getInstagramMediaStats = async (account: any, mediaId: string): Promise<PostMetrics> => {
+  const accessToken = decryptToken(account.accessToken);
+  try {
+    const { data } = await axios.get(`${graph()}/${mediaId}`, {
+      params: { fields: "like_count,comments_count", access_token: accessToken },
+    });
+    let insights: any = null;
+    try {
+      ({ data: insights } = await axios.get(`${graph()}/${mediaId}/insights`, {
+        params: { metric: "views,shares,saved", access_token: accessToken },
+      }));
+    } catch (err: any) {
+      if (!insightsUnavailable(err)) throw err;
+    }
+    return {
+      views: insightValue(insights, "views"),
+      reactions: typeof data?.like_count === "number" ? data.like_count : null,
+      comments: typeof data?.comments_count === "number" ? data.comments_count : null,
+      shares: insightValue(insights, "shares"),
+      saves: insightValue(insights, "saved"),
+    };
+  } catch (err: any) {
+    if (err?.response?.data?.error?.code === 190 || err?.response?.status === 401) {
+      throw new InstagramAuthError("Accès Instagram refusé, reconnectez le compte");
     }
     throw err;
   }
