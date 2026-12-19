@@ -44,7 +44,7 @@ describe("Facebook OAuth", () => {
     expect(url.searchParams.get("client_id")).toBe("app-id");
     expect(url.searchParams.get("redirect_uri")).toBe("http://api.test/api/oauth/facebook/callback");
     expect(url.searchParams.get("scope")).toBe(
-      "pages_show_list,pages_manage_posts,pages_read_engagement,business_management,read_insights",
+      "pages_show_list,pages_manage_posts,pages_read_engagement,pages_read_user_content,business_management,read_insights",
     );
     expect(verifyFacebookState(url.searchParams.get("state")!)).toMatchObject({
       uid: "user-1",
@@ -202,6 +202,16 @@ describe("getFacebookPostStats", () => {
     mockedAxios.get.mockResolvedValueOnce(counts).mockRejectedValueOnce(graphError(4));
 
     await expect(getFacebookPostStats(page, "p")).rejects.toThrow();
+  });
+
+  it("still gives shares and views when reactions and comments are not allowed yet", async () => {
+    mockedAxios.get
+      .mockRejectedValueOnce(graphError(10, 400))
+      .mockResolvedValueOnce({ data: { shares: { count: 1 } } })
+      .mockResolvedValueOnce({ data: { data: [{ name: "post_media_view", values: [{ value: 25 }] }] } });
+
+    expect(await getFacebookPostStats(page, "p")).toEqual({ views: 25, reactions: null, comments: null, shares: 1, saves: null });
+    expect(mockedAxios.get.mock.calls[1][1]).toMatchObject({ params: { fields: "shares" } });
   });
 
   it("counts no shares as zero", async () => {

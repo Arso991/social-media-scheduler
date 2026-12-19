@@ -12,7 +12,9 @@ import { insightValue, insightsUnavailable, type PostMetrics } from "../stats/me
 
 // business_management: without it, /me/accounts leaves out the Pages owned
 // by a business portfolio (Meta Business Suite), which most Pages now are.
-const SCOPES = "pages_show_list,pages_manage_posts,pages_read_engagement,business_management,read_insights";
+// pages_read_user_content: the reactions and comments of the Page's posts
+const SCOPES =
+  "pages_show_list,pages_manage_posts,pages_read_engagement,pages_read_user_content,business_management,read_insights";
 
 // Each Graph version lives about two years: bump it when Meta retires it.
 const apiVersion = () => process.env.FACEBOOK_API_VERSION || "v26.0";
@@ -132,12 +134,16 @@ export const publishToFacebook = async (account: any, post: any) => {
 export const getFacebookPostStats = async (account: any, postId: string): Promise<PostMetrics> => {
   const accessToken = decryptToken(account.accessToken);
   try {
-    const { data } = await axios.get(`${graph()}/${postId}`, {
-      params: {
-        fields: "reactions.summary(total_count).limit(0),comments.summary(total_count).limit(0),shares",
-        access_token: accessToken,
-      },
-    });
+    const read = (fields: string) => axios.get(`${graph()}/${postId}`, { params: { fields, access_token: accessToken } });
+    let data: any;
+    try {
+      ({ data } = await read("reactions.summary(total_count).limit(0),comments.summary(total_count).limit(0),shares"));
+    } catch (err: any) {
+      // Reactions and comments need pages_read_user_content (a Page connected
+      // before it was asked for): they stay unknown, the rest is still read
+      if (!insightsUnavailable(err) || err?.response?.data?.error?.code === 100) throw err;
+      ({ data } = await read("shares"));
+    }
     let views: number | null = null;
     try {
       const { data: insights } = await axios.get(`${graph()}/${postId}/insights`, {
