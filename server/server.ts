@@ -38,7 +38,7 @@ const direct = [
   {
     name: "Instagram",
     on: isInstagramConfigured(),
-    vars: "INSTAGRAM_APP_ID, INSTAGRAM_APP_SECRET and INSTAGRAM_REDIRECT_URI",
+    vars: "FACEBOOK_APP_ID, FACEBOOK_APP_SECRET, INSTAGRAM_CONFIG_ID and INSTAGRAM_REDIRECT_URI",
   },
 ];
 if (direct.some((d) => d.on) && !/^[0-9a-f]{64}$/i.test(process.env.TOKEN_ENCRYPTION_KEY || "")) {
@@ -65,9 +65,6 @@ await connectDB();
 const { migrateGenerationPosts } = await import("./migrations/generationPosts.js");
 const migrated = await migrateGenerationPosts();
 if (migrated) console.log(`Generations: ${migrated} linked post(s) moved to the new list`);
-const { disconnectLegacyInstagram } = await import("./migrations/instagramLogin.js");
-const legacyInstagram = await disconnectLegacyInstagram();
-if (legacyInstagram) console.log(`Instagram: ${legacyInstagram} account(s) to connect again with Instagram Login`);
 initScheduler();
 
 app.listen(port, () => {

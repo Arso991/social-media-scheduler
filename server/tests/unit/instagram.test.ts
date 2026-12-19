@@ -7,9 +7,9 @@ import {
   getInstagramAuthUrl,
   getInstagramProfile,
   getInstagramMediaStats,
+  NoInstagramAccountError,
   instagramImageUrl,
   publishToInstagram,
-  refreshInstagramToken,
   verifyInstagramState,
 } from "../../services/providers/instagram.js";
 import { ProviderAuthError } from "../../services/providers/errors.js";
@@ -18,7 +18,7 @@ import { encryptToken } from "../../utils/tokenCrypto.js";
 vi.mock("axios");
 const mockedAxios = vi.mocked(axios, true);
 
-const GRAPH = "https://graph.instagram.com/v26.0";
+const GRAPH = "https://graph.facebook.com/v26.0";
 const IMAGE = "https://res.cloudinary.com/demo/image/upload/v1/ai-generations/a.png";
 const DAY = 86_400_000;
 
@@ -31,26 +31,25 @@ const account = (overrides: Record<string, unknown> = {}) => ({
 });
 
 beforeEach(() => {
-  process.env.INSTAGRAM_APP_ID = "ig-app";
-  process.env.INSTAGRAM_APP_SECRET = "ig-secret";
+  process.env.FACEBOOK_APP_ID = "meta-app";
+  process.env.FACEBOOK_APP_SECRET = "meta-secret";
+  process.env.INSTAGRAM_CONFIG_ID = "ig-config";
   process.env.INSTAGRAM_REDIRECT_URI = "http://api.test/api/oauth/instagram/callback";
   delete process.env.INSTAGRAM_API_VERSION;
   mockedAxios.get.mockReset();
   mockedAxios.post.mockReset();
 });
 
-const SCOPES = "instagram_business_basic,instagram_business_content_publish,instagram_business_manage_insights";
-const graphError = (code: number) =>
-  Object.assign(new Error("Graph error"), { response: { status: 400, data: { error: { code, message: "Invalid token" } } } });
-
-describe("Instagram OAuth (Instagram Login)", () => {
-  it("opens Instagram's authorize page with the three permissions and a signed state", () => {
+describe("Instagram OAuth (Unified Login)", () => {
+  it("opens Meta's dialog with the Instagram configuration and a signed state", () => {
     const url = new URL(getInstagramAuthUrl("user-1", "http://app.test"));
-    expect(url.origin + url.pathname).toBe("https://www.instagram.com/oauth/authorize");
-    expect(url.searchParams.get("client_id")).toBe("ig-app");
+    expect(url.origin + url.pathname).toBe("https://www.facebook.com/v26.0/dialog/oauth");
+    expect(url.searchParams.get("client_id")).toBe("meta-app");
+    expect(url.searchParams.get("config_id")).toBe("ig-config");
     expect(url.searchParams.get("redirect_uri")).toBe("http://api.test/api/oauth/instagram/callback");
     expect(url.searchParams.get("response_type")).toBe("code");
-    expect(url.searchParams.get("scope")).toBe(SCOPES);
+    expect(url.searchParams.get("prompt")).toBe("login");
+    expect(url.searchParams.get("override_default_response_type")).toBe("true");
     expect(verifyInstagramState(url.searchParams.get("state")!)).toMatchObject({
       uid: "user-1",
       origin: "http://app.test",
@@ -62,94 +61,40 @@ describe("Instagram OAuth (Instagram Login)", () => {
     expect(() => verifyInstagramState(state)).toThrow();
   });
 
-  it("trades the code for a 60-day token", async () => {
-    mockedAxios.post.mockResolvedValueOnce({ data: { access_token: "short", user_id: 1789 } });
-    mockedAxios.get.mockResolvedValueOnce({ data: { access_token: "long", token_type: "bearer", expires_in: 5_184_000 } });
+  it("trades the code for the system user token, without expiry unless Meta gives one", async () => {
+    mockedAxios.get.mockResolvedValueOnce({ data: { access_token: "suat" } });
 
-    const { accessToken, expiresAt } = await exchangeInstagramCode("the-code");
-
-    expect(accessToken).toBe("long");
-    expect(expiresAt.getTime()).toBeGreaterThan(Date.now() + 59 * DAY);
-    const [url, body] = mockedAxios.post.mock.calls[0];
-    expect(url).toBe("https://api.instagram.com/oauth/access_token");
-    expect(Object.fromEntries(body as URLSearchParams)).toEqual({
-      client_id: "ig-app",
-      client_secret: "ig-secret",
-      grant_type: "authorization_code",
-      redirect_uri: "http://api.test/api/oauth/instagram/callback",
-      code: "the-code",
+    expect(await exchangeInstagramCode("the-code")).toEqual({ accessToken: "suat", expiresAt: undefined });
+    expect(mockedAxios.get).toHaveBeenCalledWith(`${GRAPH}/oauth/access_token`, {
+      params: {
+        client_id: "meta-app",
+        client_secret: "meta-secret",
+        redirect_uri: "http://api.test/api/oauth/instagram/callback",
+        code: "the-code",
+      },
     });
-    expect(mockedAxios.get).toHaveBeenCalledWith("https://graph.instagram.com/access_token", {
-      params: { grant_type: "ig_exchange_token", client_secret: "ig-secret", access_token: "short" },
-      timeout: 15_000,
-    });
-    expect(mockedAxios.post.mock.calls[0][2]).toEqual({ timeout: 15_000 });
+
+    mockedAxios.get.mockResolvedValueOnce({ data: { access_token: "t", expires_in: 3600 } });
+    const { expiresAt } = await exchangeInstagramCode("c");
+    expect(expiresAt!.getTime()).toBeGreaterThan(Date.now() + 3_500_000);
   });
 
-  it("reads the token and the account in the list form Instagram's documentation shows", async () => {
-    mockedAxios.post.mockResolvedValueOnce({ data: { data: [{ access_token: "short", user_id: "1789", permissions: "x" }] } });
-    mockedAxios.get
-      .mockResolvedValueOnce({ data: { access_token: "long", expires_in: 5_184_000 } })
-      .mockResolvedValueOnce({ data: { data: [{ user_id: "1789", username: "boutique.awa" }] } });
-
-    await exchangeInstagramCode("c");
-    expect((mockedAxios.get.mock.calls[0][1] as any).params.access_token).toBe("short");
-    expect(await getInstagramProfile("long")).toEqual({ id: "1789", username: "boutique.awa", picture: undefined });
-  });
-
-  it('drops the "#_" Instagram adds to the code', async () => {
-    mockedAxios.post.mockResolvedValueOnce({ data: { access_token: "short" } });
-    mockedAxios.get.mockResolvedValueOnce({ data: { access_token: "long", expires_in: 5_184_000 } });
-
-    await exchangeInstagramCode("abc#_");
-
-    expect((mockedAxios.post.mock.calls[0][1] as URLSearchParams).get("code")).toBe("abc");
-  });
-
-  it("reads the professional account", async () => {
+  it("reads the professional account the user shared", async () => {
     mockedAxios.get.mockResolvedValueOnce({
-      data: { id: "app-scoped", user_id: 1789, username: "boutique.awa", profile_picture_url: "https://pic.test/a.jpg" },
+      data: { data: [{ id: "1789", username: "boutique.awa", profile_picture_url: "https://pic.test/a.jpg" }] },
     });
 
-    expect(await getInstagramProfile("long")).toEqual({
+    expect(await getInstagramProfile("suat")).toEqual({
       id: "1789",
       username: "boutique.awa",
       picture: "https://pic.test/a.jpg",
     });
-    expect(mockedAxios.get).toHaveBeenCalledWith(`${GRAPH}/me`, {
-      params: { fields: "user_id,username,profile_picture_url", access_token: "long" },
-      timeout: 15_000,
-    });
+    expect(mockedAxios.get.mock.calls[0][0]).toBe(`${GRAPH}/me/assigned_instagram_accounts`);
   });
 
-  it("renews a token, and reports a refused one as an auth error", async () => {
-    mockedAxios.get.mockResolvedValueOnce({ data: { access_token: "renewed", expires_in: 5_184_000 } });
-
-    const renewed = await refreshInstagramToken("long");
-
-    expect(renewed.accessToken).toBe("renewed");
-    expect(renewed.expiresAt.getTime()).toBeGreaterThan(Date.now() + 59 * DAY);
-    expect(mockedAxios.get).toHaveBeenCalledWith("https://graph.instagram.com/refresh_access_token", {
-      params: { grant_type: "ig_refresh_token", access_token: "long" },
-      timeout: 15_000,
-    });
-
-    mockedAxios.get.mockRejectedValueOnce(graphError(190));
-    await expect(refreshInstagramToken("long")).rejects.toBeInstanceOf(InstagramAuthError);
-    mockedAxios.get.mockRejectedValueOnce(Object.assign(new Error("401"), { response: { status: 401 } }));
-    await expect(refreshInstagramToken("long")).rejects.toBeInstanceOf(InstagramAuthError);
-  });
-
-  it("reads the 60-day and renewed tokens in the list form too, and counts 60 days when Instagram gives no duration", async () => {
-    mockedAxios.post.mockResolvedValueOnce({ data: { access_token: "short" } });
-    mockedAxios.get.mockResolvedValueOnce({ data: { data: [{ access_token: "long" }] } });
-
-    const long = await exchangeInstagramCode("c");
-    expect(long.accessToken).toBe("long");
-    expect(long.expiresAt.getTime()).toBeGreaterThan(Date.now() + 59 * DAY);
-
-    mockedAxios.get.mockResolvedValueOnce({ data: { data: [{ access_token: "renewed", expires_in: 5_184_000 }] } });
-    expect((await refreshInstagramToken("long")).accessToken).toBe("renewed");
+  it("says when no account was shared", async () => {
+    mockedAxios.get.mockResolvedValueOnce({ data: { data: [] } });
+    await expect(getInstagramProfile("suat")).rejects.toBeInstanceOf(NoInstagramAccountError);
   });
 });
 
@@ -193,16 +138,16 @@ describe("publishToInstagram", () => {
     expect(mockedAxios.post.mock.calls[0]).toEqual([
       `${GRAPH}/ig-1/media`,
       null,
-      { params: { image_url: instagramImageUrl(IMAGE), caption: "Nouveauté #wax", access_token: "ig-token" }, timeout: 15_000 },
+      { params: { image_url: instagramImageUrl(IMAGE), caption: "Nouveauté #wax", access_token: "ig-token" } },
     ]);
     expect(mockedAxios.get.mock.calls[0]).toEqual([
       `${GRAPH}/container-1`,
-      { params: { fields: "status_code", access_token: "ig-token" }, timeout: 15_000 },
+      { params: { fields: "status_code", access_token: "ig-token" } },
     ]);
     expect(mockedAxios.post.mock.calls[1]).toEqual([
       `${GRAPH}/ig-1/media_publish`,
       null,
-      { params: { creation_id: "container-1", access_token: "ig-token" }, timeout: 15_000 },
+      { params: { creation_id: "container-1", access_token: "ig-token" } },
     ]);
   });
 
@@ -281,11 +226,11 @@ describe("getInstagramMediaStats", () => {
     expect(stats).toEqual({ views: 900, reactions: 30, comments: 4, shares: 5, saves: 7 });
     expect(mockedAxios.get.mock.calls[0]).toEqual([
       `${GRAPH}/media-9`,
-      { params: { fields: "like_count,comments_count", access_token: "ig-token" }, timeout: 15_000 },
+      { params: { fields: "like_count,comments_count", access_token: "ig-token" } },
     ]);
     expect(mockedAxios.get.mock.calls[1]).toEqual([
       `${GRAPH}/media-9/insights`,
-      { params: { metric: "views,shares,saved", access_token: "ig-token" }, timeout: 15_000 },
+      { params: { metric: "views,shares,saved", access_token: "ig-token" } },
     ]);
   });
 

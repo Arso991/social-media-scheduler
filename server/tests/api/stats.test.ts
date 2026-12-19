@@ -110,20 +110,6 @@ describe("statistics", () => {
     expect(saved?.externalPosts[0].metricsAt).toEqual(old);
   });
 
-  it("reads with a connected account, never with a disconnected one", async () => {
-    const { user, auth } = await createUser();
-    const old = await createDirectFacebookAccount(user, { status: "disconnected" });
-    await published(user, [old]);
-
-    await request(app).post("/api/stats/refresh").set("Authorization", auth);
-    expect(facebookStats).not.toHaveBeenCalled();
-
-    const current = await createDirectFacebookAccount(user);
-    await request(app).post("/api/stats/refresh").set("Authorization", auth);
-    expect(facebookStats).toHaveBeenCalledTimes(1);
-    expect(String(facebookStats.mock.calls[0][0]._id)).toBe(String(current._id));
-  });
-
   it("logs Meta's reason when a read is refused, not only its status", async () => {
     const { user, auth } = await createUser();
     const fb = await createDirectFacebookAccount(user);
