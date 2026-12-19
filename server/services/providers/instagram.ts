@@ -5,16 +5,20 @@ import { ProviderAuthError } from "./errors.js";
 import { textFor } from "../variants.js";
 import { insightValue, insightsUnavailable, type PostMetrics } from "../stats/metrics.js";
 
-// Direct Instagram integration through "Instagram API with Unified Login",
-// the only setup Meta offers new apps: the user logs in with Instagram or
-// Facebook on Meta's dialog (Facebook Login for Business with a configuration)
-// and shares a professional account (Business or Creator); no Page needed.
-// The token is a business integration system user token, valid until the
-// user removes the app (expiry chosen in the configuration: "never").
-// Same Meta app as Facebook: FACEBOOK_APP_ID and FACEBOOK_APP_SECRET.
+// Direct Instagram integration through "Instagram API with Instagram Login":
+// the user logs in with Instagram itself and allows three permissions; it
+// works for professional accounts (Business or Creator), with no Facebook
+// Page or business portfolio. Calenpost has a Meta app of its own for it
+// (INSTAGRAM_APP_ID, INSTAGRAM_APP_SECRET). The token lasts 60 days and is
+// renewed before it ends by services/instagramTokens.ts.
 
 const apiVersion = () => process.env.INSTAGRAM_API_VERSION || "v26.0";
-const graph = () => `https://graph.facebook.com/${apiVersion()}`;
+const graph = () => `https://graph.instagram.com/${apiVersion()}`;
+const SCOPES = "instagram_business_basic,instagram_business_content_publish,instagram_business_manage_insights";
+
+// Meta can hang: no call waits more than this (the scheduler must go on)
+const TIMEOUT_MS = 15_000;
+const call = (params: Record<string, unknown>) => ({ params, timeout: TIMEOUT_MS });
 
 // Instagram prepares the image before it can be published
 const POLL_ATTEMPTS = 5;
@@ -23,12 +27,7 @@ const POLL_MS = 3000;
 export class InstagramAuthError extends ProviderAuthError {}
 
 export const isInstagramConfigured = () =>
-  Boolean(
-    process.env.FACEBOOK_APP_ID &&
-      process.env.FACEBOOK_APP_SECRET &&
-      process.env.INSTAGRAM_CONFIG_ID &&
-      process.env.INSTAGRAM_REDIRECT_URI,
-  );
+  Boolean(process.env.INSTAGRAM_APP_ID && process.env.INSTAGRAM_APP_SECRET && process.env.INSTAGRAM_REDIRECT_URI);
 
 export const getInstagramAuthUrl = (userId: string, returnOrigin: string) => {
   const state = jwt.sign(
@@ -37,19 +36,13 @@ export const getInstagramAuthUrl = (userId: string, returnOrigin: string) => {
     { expiresIn: "10m" },
   );
   const params = new URLSearchParams({
-    client_id: process.env.FACEBOOK_APP_ID!,
-    config_id: process.env.INSTAGRAM_CONFIG_ID!,
+    client_id: process.env.INSTAGRAM_APP_ID!,
     redirect_uri: process.env.INSTAGRAM_REDIRECT_URI!,
     response_type: "code",
-    // As in the login URL Meta's dashboard gives: makes Facebook Login for
-    // Business honour response_type=code
-    override_default_response_type: "true",
-    // Offers both "log in with Instagram" and "with Facebook", even to
-    // someone already logged in to Facebook
-    prompt: "login",
+    scope: SCOPES,
     state,
   });
-  return `https://www.facebook.com/${apiVersion()}/dialog/oauth?${params}`;
+  return `https://www.instagram.com/oauth/authorize?${params}`;
 };
 
 export const verifyInstagramState = (state: string) => {
@@ -60,38 +53,70 @@ export const verifyInstagramState = (state: string) => {
   return payload as { uid: string; origin: string };
 };
 
+// Instagram answers either with the object itself or inside a `data` list
+const first = (data: any) => (Array.isArray(data?.data) ? data.data[0] : data) ?? {};
+
+// A long-lived token lasts 60 days, when Instagram does not say
+const SIXTY_DAYS_S = 60 * 86_400;
+const expiry = (expiresIn: unknown) =>
+  new Date(Date.now() + (Number(expiresIn) > 0 ? Number(expiresIn) : SIXTY_DAYS_S) * 1000);
+
+// A refused token (code 190, or a 401) means the user must connect again
+const authError = (err: any) => err?.response?.data?.error?.code === 190 || err?.response?.status === 401;
+
+// The code is traded for a one-hour token, then for a 60-day one
 export const exchangeInstagramCode = async (code: string) => {
-  const { data } = await axios.get(`${graph()}/oauth/access_token`, {
-    params: {
-      client_id: process.env.FACEBOOK_APP_ID!,
-      client_secret: process.env.FACEBOOK_APP_SECRET!,
+  const { data: short } = await axios.post(
+    "https://api.instagram.com/oauth/access_token",
+    new URLSearchParams({
+      client_id: process.env.INSTAGRAM_APP_ID!,
+      client_secret: process.env.INSTAGRAM_APP_SECRET!,
+      grant_type: "authorization_code",
       redirect_uri: process.env.INSTAGRAM_REDIRECT_URI!,
-      code,
-    },
-  });
-  return {
-    accessToken: data.access_token as string,
-    // Only if the configuration gives the token an expiry
-    expiresAt: data.expires_in ? new Date(Date.now() + Number(data.expires_in) * 1000) : undefined,
-  };
+      // Instagram adds "#_" at the end of the code it sends back
+      code: code.replace(/#_$/, ""),
+    }),
+    { timeout: TIMEOUT_MS },
+  );
+  const { data: answer } = await axios.get(
+    "https://graph.instagram.com/access_token",
+    call({
+      grant_type: "ig_exchange_token",
+      client_secret: process.env.INSTAGRAM_APP_SECRET!,
+      access_token: first(short).access_token,
+    }),
+  );
+  const data = first(answer);
+  return { accessToken: data.access_token as string, expiresAt: expiry(data.expires_in) };
 };
 
-export class NoInstagramAccountError extends Error {}
-
-// The professional account the user shared during login (the first one if
-// they shared several: one Instagram account per user in the beta)
-export const getInstagramProfile = async (accessToken: string) => {
-  const { data } = await axios.get(`${graph()}/me/assigned_instagram_accounts`, {
-    params: { fields: "id,username,profile_picture_url", access_token: accessToken },
-  });
-  const account = data.data?.[0];
-  if (!account) {
-    throw new NoInstagramAccountError("No Instagram account shared");
+// A 60-day token gets 60 more days (it must be at least a day old)
+export const refreshInstagramToken = async (accessToken: string) => {
+  try {
+    const { data: answer } = await axios.get(
+      "https://graph.instagram.com/refresh_access_token",
+      call({ grant_type: "ig_refresh_token", access_token: accessToken }),
+    );
+    const data = first(answer);
+    return { accessToken: data.access_token as string, expiresAt: expiry(data.expires_in) };
+  } catch (err: any) {
+    if (authError(err)) throw new InstagramAuthError("Accès Instagram refusé, reconnectez le compte");
+    throw err;
   }
+};
+
+// The professional account: `user_id` is the id used to publish
+export const getInstagramProfile = async (accessToken: string) => {
+  const { data: answer } = await axios.get(
+    `${graph()}/me`,
+    call({ fields: "user_id,username,profile_picture_url", access_token: accessToken }),
+  );
+  const data = first(answer);
+  if (!data.user_id) throw new Error("Instagram account without user_id");
   return {
-    id: String(account.id),
-    username: account.username as string,
-    picture: account.profile_picture_url as string | undefined,
+    id: String(data.user_id),
+    username: data.username as string,
+    picture: data.profile_picture_url as string | undefined,
   };
 };
 
@@ -131,11 +156,13 @@ export const publishToInstagram = async (
   try {
     const { data: container } = await axios.post(`${graph()}/${igId}/media`, null, {
       params: { image_url: instagramImageUrl(post.mediaUrl), caption: textFor(post, "instagram"), access_token: accessToken },
+      timeout: TIMEOUT_MS,
     });
 
     for (let attempt = 1; ; attempt++) {
       const { data } = await axios.get(`${graph()}/${container.id}`, {
         params: { fields: "status_code", access_token: accessToken },
+        timeout: TIMEOUT_MS,
       });
       if (data.status_code === "FINISHED") break;
       if (data.status_code !== "IN_PROGRESS" || attempt >= POLL_ATTEMPTS) {
@@ -146,11 +173,12 @@ export const publishToInstagram = async (
 
     const { data } = await axios.post(`${graph()}/${igId}/media_publish`, null, {
       params: { creation_id: container.id, access_token: accessToken },
+      timeout: TIMEOUT_MS,
     });
     return data.id as string;
   } catch (err: any) {
     const graphError = err?.response?.data?.error;
-    if (graphError?.code === 190 || err?.response?.status === 401) {
+    if (authError(err)) {
       throw new InstagramAuthError("Accès Instagram refusé, reconnectez le compte");
     }
     if (graphError?.message) {
@@ -161,17 +189,19 @@ export const publishToInstagram = async (
 };
 
 // A published media's figures. Views, shares and saves need
-// `instagram_manage_insights`: without it they stay null.
+// `instagram_business_manage_insights`: without it they stay null.
 export const getInstagramMediaStats = async (account: any, mediaId: string): Promise<PostMetrics> => {
   const accessToken = decryptToken(account.accessToken);
   try {
     const { data } = await axios.get(`${graph()}/${mediaId}`, {
       params: { fields: "like_count,comments_count", access_token: accessToken },
+      timeout: TIMEOUT_MS,
     });
     let insights: any = null;
     try {
       ({ data: insights } = await axios.get(`${graph()}/${mediaId}/insights`, {
         params: { metric: "views,shares,saved", access_token: accessToken },
+        timeout: TIMEOUT_MS,
       }));
     } catch (err: any) {
       if (!insightsUnavailable(err)) throw err;
@@ -184,7 +214,7 @@ export const getInstagramMediaStats = async (account: any, mediaId: string): Pro
       saves: insightValue(insights, "saved"),
     };
   } catch (err: any) {
-    if (err?.response?.data?.error?.code === 190 || err?.response?.status === 401) {
+    if (authError(err)) {
       throw new InstagramAuthError("Accès Instagram refusé, reconnectez le compte");
     }
     throw err;

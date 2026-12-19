@@ -1,4 +1,5 @@
 import cron from "node-cron";
+import { renewInstagramTokensDaily } from "./instagramTokens.js";
 import { Post } from "../models/Post.js";
 import { Account } from "../models/Account.js";
 import { publishWithZernio } from "./providers/zernio.js";
@@ -163,6 +164,12 @@ export const runScheduler = async () => {
   } finally {
     running = false;
   }
+
+  // Instagram tokens last 60 days: renewed at most once a day, without
+  // waiting for it, so a slow Meta never holds up publishing
+  renewInstagramTokensDaily(new Date()).catch((error: any) =>
+    console.error("Instagram token renewal error:", error?.message),
+  );
 
   return { processed, skipped: false };
 };

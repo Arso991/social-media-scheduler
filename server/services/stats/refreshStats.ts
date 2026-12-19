@@ -67,9 +67,12 @@ export const refreshStats = async (userId: string, now = new Date()): Promise<nu
     provider: "direct",
     platform: { $in: STATS_PLATFORMS },
   }).select("+accessToken");
+  // The entry's own account, or else the network's: a disconnected one
+  // would only be refused
+  const connected = accounts.filter((a) => a.status === "connected");
   const accountFor = (entry: any) =>
-    accounts.find((a) => entry.account && a._id.equals(entry.account)) ??
-    accounts.find((a) => a.platform === entry.platform && a.status === "connected");
+    connected.find((a) => entry.account && a._id.equals(entry.account)) ??
+    connected.find((a) => a.platform === entry.platform);
 
   // Only the entries that have an account take one of the read places
   const reads = candidates
