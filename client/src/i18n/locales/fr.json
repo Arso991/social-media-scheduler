@@ -363,10 +363,10 @@
       "dashboard": "Mon tableau de bord"
     },
     "hero": {
-      "badge": "Bêta ouverte, gratuite",
-      "title": "Publiez régulièrement,",
-      "titleAccent": "sans y passer vos soirées.",
-      "subtitle": "Donnez une idée en une phrase. {{appName}} écrit le post, avec une version adaptée à chaque réseau. Vous relisez, vous choisissez le jour, et il part tout seul sur LinkedIn, Facebook, Instagram ou X.",
+      "badge": "Vos réseaux sociaux, automatisés avec l'IA",
+      "title": "Programmez mieux.",
+      "titleAccent": "Grandissez plus vite.",
+      "subtitle": "{{appName}} vous permet de rédiger, de programmer et de publier automatiquement sur vos réseaux sociaux, avec une IA qui écrit vos posts en français.",
       "cta": "Commencer gratuitement",
       "secondary": "Voir comment ça marche",
       "note": "Sans carte bancaire · Gratuit pendant la bêta",
@@ -378,7 +378,7 @@
         "activity": "Activité récente",
         "item1": "Post publié sur LinkedIn et Facebook",
         "item1Time": "il y a 2 min",
-        "item2": "Post rédigé par {{appName}}",
+        "item2": "Post généré par l'IA",
         "item2Time": "il y a 15 min",
         "item3": "Nouveau post programmé demain à 9 h",
         "item3Time": "il y a 1 h",
@@ -388,92 +388,80 @@
       }
     },
     "features": {
-      "badge": "Ce que vous trouvez une fois connecté",
-      "title": "De l'idée au post publié,",
-      "titleAccent": "au même endroit",
-      "subtitle": "Rien à installer : tout se passe dans votre navigateur, sur ordinateur comme sur téléphone.",
-      "publishing": {
-        "title": "Vos posts partent sans vous",
-        "description": "Choisissez le jour et l'heure. {{appName}} publie à votre place, même si votre ordinateur est éteint."
+      "badge": "Tout ce qu'il vous faut",
+      "title": "Automatisez toute votre",
+      "titleAccent": "présence sur les réseaux",
+      "subtitle": "De la rédaction à la publication, {{appName}} s'occupe de tout pour que vous vous concentriez sur l'essentiel.",
+      "scheduling": {
+        "title": "Programmation simple",
+        "description": "Programmez vos posts sur plusieurs réseaux en une fois. Ils partent automatiquement à l'heure choisie."
       },
       "ai": {
-        "title": "Une idée suffit pour commencer",
-        "description": "Décrivez votre sujet en une phrase. {{appName}} rédige un post qui partage ce que vous savez, sans formule commerciale ajoutée à la fin. Vous retouchez ce que vous voulez avant de programmer."
+        "title": "Rédaction par l'IA",
+        "description": "Générez des textes et des images à partir d'une simple idée. Fini la page blanche."
       },
-      "variants": {
-        "title": "Un texte par réseau",
-        "description": "Sur LinkedIn on lit des textes longs, X coupe à 280 caractères et sur Instagram tout se joue à la première ligne. Chaque réseau reçoit donc sa propre version, que vous pouvez modifier."
-      },
-      "images": {
-        "title": "Des images sans graphiste",
-        "description": "Piochez dans des milliers de photos libres de droits, ou décrivez l'image que vous voulez et {{appName}} la crée pour vous."
-      },
-      "calendar": {
-        "title": "Un calendrier qui se manipule",
-        "description": "Tout votre mois sur une page. Un post doit changer de jour ? Faites-le glisser sur la bonne case, il garde son heure."
-      },
-      "campaigns": {
-        "title": "Des campagnes préparées pour vous",
-        "description": "Pour un lancement, une promotion ou un événement, donnez le thème et la durée. {{appName}} prépare toute la série de posts, de l'annonce au dernier rappel, et rien ne part sans votre accord."
-      },
-      "veille": {
-        "title": "La veille de la semaine",
-        "description": "Chaque lundi, les nouveautés de votre secteur, des conseils tirés de vos propres posts et trois sujets à écrire dans les jours qui viennent."
-      },
-      "stats": {
-        "title": "Vos chiffres, sans tableur",
-        "description": "Vues, réactions, commentaires et partages de vos posts Facebook et Instagram. Quand un post marche bien, vous pouvez en écrire un autre dans le même style."
+      "dashboard": {
+        "title": "Tableau de bord",
+        "description": "Retrouvez en un coup d'œil vos posts programmés, publiés et l'activité de vos comptes."
       },
       "multiPlatform": {
-        "title": "Quatre réseaux, un seul compte",
-        "description": "LinkedIn, Facebook, Instagram et X. Connectez seulement ceux que vous utilisez."
+        "title": "Multi-réseaux",
+        "description": "LinkedIn, Facebook, Instagram et X : publiez partout depuis un seul espace."
+      },
+      "publishing": {
+        "title": "Publication automatique",
+        "description": "Vos posts sont publiés pour vous, à l'heure prévue, sans avoir à rester connecté."
+      },
+      "hashtags": {
+        "title": "Hashtags pertinents",
+        "description": "{{appName}} propose des hashtags adaptés à votre post pour toucher plus de monde."
       }
     },
     "howItWorks": {
-      "badge": "Prise en main",
+      "badge": "Prise en main rapide",
       "title": "Prêt en quelques",
       "titleAccent": "minutes",
-      "subtitle": "Pas de formation à suivre ni de réglages cachés.",
+      "subtitle": "Pas de configuration compliquée : connectez, rédigez, publiez.",
       "step1": {
-        "title": "Connectez vos réseaux",
-        "description": "Indiquez votre activité en une phrase, puis reliez LinkedIn, Facebook, Instagram ou X depuis la page Comptes."
+        "title": "Connectez vos comptes",
+        "description": "Reliez vos profils en quelques secondes : LinkedIn, Facebook, Instagram et X."
       },
       "step2": {
-        "title": "Écrivez, ou laissez {{appName}} écrire",
-        "description": "Partez de votre propre texte ou d'une simple idée. Relisez chaque version avant de la valider."
+        "title": "Rédigez ou générez",
+        "description": "Écrivez votre post ou laissez {{appName}} proposer un texte et une image à partir de votre idée."
       },
       "step3": {
-        "title": "Choisissez le jour",
-        "description": "Le post attend dans votre calendrier et part à l'heure prévue, sans que vous ayez à revenir."
+        "title": "Programmez et c'est parti",
+        "description": "Choisissez la date et les réseaux : la publication se fait automatiquement."
       }
     },
     "pricing": {
       "badge": "Tarifs",
       "title": "Gratuit pendant",
       "titleAccent": "la bêta",
-      "subtitle": "Toutes les fonctions sont incluses et aucune carte bancaire n'est demandée. Les formules payantes arriveront après la bêta.",
+      "subtitle": "Profitez de toutes les fonctionnalités gratuitement pendant la bêta. Des offres pour aller plus loin arrivent bientôt.",
       "popular": "Disponible maintenant",
       "soon": "Bientôt disponible",
       "beta": {
         "name": "Bêta",
         "price": "Gratuit",
-        "description": "Pour essayer {{appName}} sur vos vrais réseaux, avec toutes les fonctions.",
+        "description": "Pour découvrir {{appName}} et automatiser vos premiers réseaux.",
         "features": [
-          "Publication automatique sur 4 réseaux",
-          "20 rédactions et 5 images IA par jour",
-          "Campagnes, veille de la semaine et statistiques",
+          "Publication automatique",
+          "Génération de posts par l'IA",
+          "Tableau de bord",
           "Sans carte bancaire"
         ],
         "cta": "Commencer gratuitement"
       },
       "pro": {
         "name": "Pro",
-        "description": "Pour celles et ceux qui publient tous les jours.",
+        "description": "Pour les créateurs et les entreprises qui publient souvent.",
         "features": [
-          "Plus de rédactions et d'images par jour",
           "Plus de comptes connectés",
-          "Statistiques LinkedIn",
-          "Veille reçue par e-mail"
+          "Plus de générations IA",
+          "Images générées par l'IA",
+          "Campagnes par thème"
         ]
       },
       "agency": {
@@ -488,10 +476,10 @@
       }
     },
     "cta": {
-      "badge": "Prêt à essayer ?",
-      "title": "Votre prochain post",
-      "titleAccent": "peut partir demain matin",
-      "subtitle": "Créez votre compte, connectez un réseau, et {{appName}} vous aide à écrire le premier.",
+      "badge": "Prêt à vous lancer ?",
+      "title": "Automatisez vos réseaux",
+      "titleAccent": "dès aujourd'hui",
+      "subtitle": "Rejoignez la bêta de {{appName}} et gagnez du temps sur chaque publication.",
       "primary": "Commencer gratuitement",
       "secondary": "Voir les tarifs",
       "note": "Sans carte bancaire · Gratuit pendant la bêta",
@@ -504,7 +492,7 @@
       }
     },
     "footer": {
-      "tagline": "Le planificateur qui écrit vos posts avec vous, pour LinkedIn, Facebook, Instagram et X.",
+      "tagline": "Le planificateur de réseaux sociaux assisté par l'IA, pour gagner du temps à chaque publication.",
       "product": "Produit",
       "legal": "Légal",
       "privacy": "Confidentialité",
