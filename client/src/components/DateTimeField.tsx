@@ -17,10 +17,10 @@ interface DateTimeFieldProps {
 const QUICK_TIMES = ["09:00", "12:30", "18:00"];
 
 const CHIP =
-  "px-3 py-1.5 rounded-full text-xs border transition-all active:scale-95 disabled:opacity-40 disabled:pointer-events-none";
+  "px-2.5 py-1 rounded-full text-xs border transition-colors active:scale-95 disabled:opacity-40 disabled:pointer-events-none";
 const chipStyle = (on: boolean) =>
   on
-    ? "bg-brand-600 border-brand-600 text-white shadow-sm shadow-brand-200"
+    ? "bg-brand-600 border-brand-600 text-white"
     : "bg-white border-slate-200 text-slate-600 hover:border-brand-300 hover:text-brand-700";
 
 // Opens the system picker wherever the tile is clicked (browsers that only
@@ -33,7 +33,7 @@ const openPicker = (input: HTMLInputElement) => {
   }
 };
 
-// Date and time as two large tiles over the browser's own fields: the
+// Date and time on one light line, over the browser's own fields: the
 // system picker still opens (best on phones), only the look changes.
 const DateTimeField = ({
   idPrefix,
@@ -61,38 +61,15 @@ const DateTimeField = ({
   const relative = when && showRelative && showTime ? relativeWhen(when, now, locale) : null;
 
   return (
-    <fieldset className="space-y-3">
+    <fieldset className="space-y-2">
       <legend className="block text-xs text-slate-500 uppercase mb-2">{label}</legend>
 
-      <div className="flex flex-wrap gap-2">
-        {shortcuts.map((s) => (
-          <button
-            key={s.label}
-            type="button"
-            aria-pressed={date === s.value}
-            onClick={() => onChange(s.value, time)}
-            className={`${CHIP} ${chipStyle(date === s.value)}`}
-          >
-            {s.label}
-          </button>
-        ))}
-      </div>
-
-      <div className={`grid gap-3 ${showTime ? "grid-cols-2" : "grid-cols-1"}`}>
-        <Tile icon={CalendarIcon} caption={t("scheduler.date")}>
-          <span aria-hidden="true">
-          {picked ? (
-            <>
-              <span key={date} className="tick-up block text-3xl font-medium tabular-nums text-slate-900">
-                {picked.getDate()}
-              </span>
-              <span className="block text-sm text-slate-500 first-letter:uppercase">
-                {`${picked.toLocaleDateString(locale, { weekday: "long" })} · ${picked.toLocaleDateString(locale, { month: "short" })}`}
-              </span>
-            </>
-          ) : (
-            <span className="block text-2xl text-slate-400">{t("dateField.choose")}</span>
-          )}
+      <div className="flex flex-wrap items-center gap-2">
+        <Field icon={CalendarIcon} wide>
+          <span aria-hidden="true" className={picked ? "text-slate-900 first-letter:uppercase" : "text-slate-400"}>
+            {picked
+              ? picked.toLocaleDateString(locale, { weekday: "short", day: "numeric", month: "short" })
+              : t("dateField.chooseDate")}
           </span>
           <input
             id={`${idPrefix}-date`}
@@ -104,19 +81,12 @@ const DateTimeField = ({
             onClick={(e) => openPicker(e.currentTarget)}
             className="absolute inset-0 size-full opacity-0 cursor-pointer"
           />
-        </Tile>
+        </Field>
 
         {showTime && (
-          <Tile icon={ClockIcon} caption={t("scheduler.time")}>
-            <span aria-hidden="true">
-            {time ? (
-              <span key={time} className="tick-up block text-3xl font-medium tabular-nums text-slate-900">
-                {time}
-              </span>
-            ) : (
-              <span className="block text-2xl text-slate-400">{t("dateField.choose")}</span>
-            )}
-            <span className="block text-sm text-slate-500">&nbsp;</span>
+          <Field icon={ClockIcon}>
+            <span aria-hidden="true" className={time ? "text-slate-900 tabular-nums" : "text-slate-400"}>
+              {time || t("dateField.chooseTime")}
             </span>
             <input
               id={`${idPrefix}-time`}
@@ -127,35 +97,49 @@ const DateTimeField = ({
               onClick={(e) => openPicker(e.currentTarget)}
               className="absolute inset-0 size-full opacity-0 cursor-pointer"
             />
-          </Tile>
+          </Field>
         )}
       </div>
 
-      {showTime && (
-        <div className="flex flex-wrap gap-2">
-          {QUICK_TIMES.map((quick) => (
-            <button
-              key={quick}
-              type="button"
-              aria-pressed={time === quick}
-              disabled={!allowPast && date === today && quick <= timeKey(now)}
-              onClick={() => onChange(date, quick)}
-              className={`${CHIP} tabular-nums ${chipStyle(time === quick)}`}
-            >
-              {quick}
-            </button>
-          ))}
-        </div>
-      )}
+      <div className="flex flex-wrap items-center gap-1.5">
+        {shortcuts.map((s) => (
+          <button
+            key={s.label}
+            type="button"
+            aria-pressed={date === s.value}
+            onClick={() => onChange(s.value, time)}
+            className={`${CHIP} ${chipStyle(date === s.value)}`}
+          >
+            {s.label}
+          </button>
+        ))}
+        {showTime && (
+          <>
+            <span aria-hidden="true" className="mx-1 h-4 w-px bg-slate-200" />
+            {QUICK_TIMES.map((quick) => (
+              <button
+                key={quick}
+                type="button"
+                aria-pressed={time === quick}
+                disabled={!allowPast && date === today && quick <= timeKey(now)}
+                onClick={() => onChange(date, quick)}
+                className={`${CHIP} tabular-nums ${chipStyle(time === quick)}`}
+              >
+                {quick}
+              </button>
+            ))}
+          </>
+        )}
+      </div>
 
       {/* Always mounted, so its first message is announced too */}
       <p
         aria-live="polite"
-        className={`flex items-center gap-1.5 text-sm empty:hidden ${relative?.key === "past" ? "text-amber-700" : "text-brand-700"}`}
+        className={`flex items-center gap-1.5 text-xs empty:hidden ${relative?.key === "past" ? "text-amber-700" : "text-brand-700"}`}
       >
         {relative && (
           <>
-            <SparklesIcon className="size-4 shrink-0" aria-hidden="true" />
+            <SparklesIcon className="size-3.5 shrink-0" aria-hidden="true" />
             <span key={relative.key + (relative.params?.count ?? "")} className="tick-up">
               {t(`dateField.relative.${relative.key}`, {
                 ...relative.params,
@@ -169,22 +153,12 @@ const DateTimeField = ({
   );
 };
 
-const Tile = ({
-  icon: Icon,
-  caption,
-  children,
-}: {
-  icon: React.ElementType;
-  caption: string;
-  children: React.ReactNode;
-}) => (
-  <div className="group relative min-w-0 rounded-2xl border border-slate-200 bg-white p-4 transition-all duration-200 hover:-translate-y-0.5 hover:border-brand-300 hover:shadow-md hover:shadow-brand-100/70 focus-within:border-brand-400 focus-within:ring-4 focus-within:ring-brand-100">
-    <span className="flex items-center gap-2 mb-2 text-xs text-slate-500 uppercase">
-      <span className="inline-flex size-8 items-center justify-center rounded-xl bg-brand-50 text-brand-600 transition-colors group-hover:bg-brand-600 group-hover:text-white group-focus-within:bg-brand-600 group-focus-within:text-white">
-        <Icon className="size-4" aria-hidden="true" />
-      </span>
-      {caption}
-    </span>
+// A compact field: icon and value over the real input
+const Field = ({ icon: Icon, wide, children }: { icon: React.ElementType; wide?: boolean; children: React.ReactNode }) => (
+  <div
+    className={`relative inline-flex h-10 items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 text-sm transition-colors hover:border-brand-300 focus-within:border-brand-400 focus-within:ring-2 focus-within:ring-brand-100 ${wide ? "min-w-40" : "min-w-24"}`}
+  >
+    <Icon className="size-4 shrink-0 text-brand-600" aria-hidden="true" />
     {children}
   </div>
 );

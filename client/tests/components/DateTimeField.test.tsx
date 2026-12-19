@@ -35,7 +35,7 @@ describe("DateTimeField", () => {
 
     expect(onChange).toHaveBeenLastCalledWith("2026-12-19", "18:00");
     expect(screen.getByRole("button", { name: "Demain" })).toHaveAttribute("aria-pressed", "true");
-    expect(screen.getByText("19")).toBeInTheDocument();
+    expect(screen.getByText("sam. 19 déc.")).toBeInTheDocument();
     expect(screen.getByText("Demain soir")).toBeInTheDocument();
   });
 
@@ -70,12 +70,13 @@ describe("DateTimeField", () => {
     // The live region exists before its first message, so that one is announced too
     expect(container.querySelector('[aria-live="polite"]')).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Demain" }));
-    expect(screen.getByText("19").closest('[aria-hidden="true"]')).not.toBeNull();
+    expect(screen.getByText("sam. 19 déc.").closest('[aria-hidden="true"]')).not.toBeNull();
   });
 
   it("invites a choice while empty", () => {
     render(<Harness initial={["", ""]} onChange={() => {}} />);
 
-    expect(screen.getAllByText("Choisir")).toHaveLength(2);
+    expect(screen.getByText("Choisir une date")).toBeInTheDocument();
+    expect(screen.getByText("Choisir l'heure")).toBeInTheDocument();
   });
 });

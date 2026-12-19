@@ -12,8 +12,8 @@ import { dayKey, isPast, timeKey } from "../utils/calendar";
 import { isEditable, STATUS_STYLES } from "../utils/postStatus";
 import MediaField from "./MediaField";
 import VariantEditor from "./VariantEditor";
-import NetworkSchedule from "./NetworkSchedule";
-import { scheduleDates, schedulePayload, type ScheduleValue } from "../utils/networkSchedule";
+import NetworkSchedule, { NetworkExtras } from "./NetworkSchedule";
+import { missingDate, scheduleComplete, scheduleDates, schedulePayload, type ScheduleValue } from "../utils/networkSchedule";
 import { useAvailablePlatforms } from "../hooks/useAvailablePlatforms";
 import NoNetworkHint from "./NoNetworkHint";
 import { useClearDrafts, useDraft } from "../hooks/useDraft";
@@ -57,9 +57,25 @@ const PostEditModal = ({ post, onClose, onSaved, onDeleted }: PostEditModalProps
     `${draftKey}media`,
     { mediaUrl: post.mediaUrl || null, mediaType: post.mediaType ?? null },
   );
+  // An image of its own for a network: that network gets its own post
+  const [images, setImages, , imagesRestored] = useDraft<Record<string, string>>(`${draftKey}images`, {});
+  const changeNetworkImage = (platform: string, mediaUrl: string | null) =>
+    setImages((prev) => {
+      const next = { ...prev };
+      if (mediaUrl) next[platform] = mediaUrl;
+      else delete next[platform];
+      return next;
+    });
   const restored =
     editable &&
-    (contentRestored || variantsRestored || platformsRestored || dateRestored || timeRestored || mediaRestored || splitRestored);
+    (contentRestored ||
+      variantsRestored ||
+      platformsRestored ||
+      dateRestored ||
+      timeRestored ||
+      mediaRestored ||
+      splitRestored ||
+      imagesRestored);
   // Closing on purpose gives the edits up
   const close = () => {
     clearDrafts(draftKey);
@@ -77,7 +93,11 @@ const PostEditModal = ({ post, onClose, onSaved, onDeleted }: PostEditModalProps
       toast.error(t("scheduler.errors.selectPlatform"));
       return;
     }
-    const entries = platforms.length > 1 ? schedulePayload(schedule, platforms) : null;
+    if (!scheduleComplete(schedule, platforms)) {
+      toast.error(t("scheduler.errors.selectDateTime"));
+      return;
+    }
+    const entries = platforms.length > 1 ? schedulePayload(schedule, platforms, images) : null;
     const scheduledFor = entries ? new Date(entries[0].scheduledFor) : new Date(`${date}T${time}`);
     if (status === "scheduled" && scheduleDates(schedule, platforms).some(isPast)) {
       toast.error(t("calendar.errors.past"));
@@ -152,6 +172,28 @@ const PostEditModal = ({ post, onClose, onSaved, onDeleted }: PostEditModalProps
     }
   };
 
+  const scheduleProps = {
+    idPrefix: "edit",
+    platforms,
+    value: schedule,
+    onChange: setSchedule,
+    allowPast: true,
+    images,
+    onImageChange: changeNetworkImage,
+    commonImage: media.mediaType === "image" ? media.mediaUrl : null,
+    commonVideo: media.mediaType === "video" && Boolean(media.mediaUrl),
+  };
+  const mediaField = (
+    <div>
+      <span className="block text-xs text-slate-500 uppercase mb-2">{t("scheduler.media")}</span>
+      <MediaField
+        mediaUrl={media.mediaUrl}
+        mediaType={media.mediaType}
+        onChange={(image) => setMedia(image ?? { mediaUrl: null, mediaType: null })}
+      />
+    </div>
+  );
+
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/40 backdrop-blur">
       <form
@@ -159,7 +201,7 @@ const PostEditModal = ({ post, onClose, onSaved, onDeleted }: PostEditModalProps
         role="dialog"
         aria-modal="true"
         aria-labelledby="edit-post-title"
-        className="bg-white rounded-2xl shadow-2xl w-full max-w-lg border border-slate-100 max-h-full overflow-y-auto"
+        className="bg-white rounded-2xl shadow-2xl w-full max-w-4xl border border-slate-100 max-h-full overflow-y-auto"
       >
         <div className="flex items-center justify-between px-6 py-4 shadow">
           <h3 id="edit-post-title" className="text-slate-700 flex items-center gap-2">
@@ -248,50 +290,44 @@ const PostEditModal = ({ post, onClose, onSaved, onDeleted }: PostEditModalProps
               </div>
 
               {hasVersions ? (
-                <VariantEditor
-                  platforms={platforms}
-                  content={content}
-                  variants={variants}
-                  rows={6}
-                  onChange={(next) => {
-                    setContent(next.content);
-                    setVariants(next.variants);
-                  }}
-                />
+                <>
+                  {/* The mode and the common date; each network's own date
+                      and image sit in its text tab */}
+                  <NetworkSchedule embedded {...scheduleProps} />
+                  <VariantEditor
+                    platforms={platforms}
+                    content={content}
+                    variants={variants}
+                    rows={6}
+                    onChange={(next) => {
+                      setContent(next.content);
+                      setVariants(next.variants);
+                    }}
+                    flagged={(p) => missingDate(schedule, platforms, p)}
+                    extra={(p) => <NetworkExtras platform={p} {...scheduleProps} />}
+                  />
+                  {mediaField}
+                </>
               ) : (
-              <div>
-                <label htmlFor="edit-content" className="block text-xs text-slate-500 uppercase mb-2">
-                  {t("scheduler.content")}
-                </label>
-                <textarea
-                  id="edit-content"
-                  required
-                  rows={6}
-                  className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl outline-none resize-y"
-                  value={content}
-                  onChange={(e) => setContent(e.target.value)}
-                />
-              </div>
+                <>
+                  {/* Same order as with versions: when, then what */}
+                  <NetworkSchedule {...scheduleProps} />
+                  <div>
+                    <label htmlFor="edit-content" className="block text-xs text-slate-500 uppercase mb-2">
+                      {t("scheduler.content")}
+                    </label>
+                    <textarea
+                      id="edit-content"
+                      required
+                      rows={6}
+                      className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl outline-none resize-y"
+                      value={content}
+                      onChange={(e) => setContent(e.target.value)}
+                    />
+                  </div>
+                  {mediaField}
+                </>
               )}
-
-              <div>
-                <span className="block text-xs text-slate-500 uppercase mb-2">
-                  {t("scheduler.media")}
-                </span>
-                <MediaField
-                  mediaUrl={media.mediaUrl}
-                  mediaType={media.mediaType}
-                  onChange={(image) => setMedia(image ?? { mediaUrl: null, mediaType: null })}
-                />
-              </div>
-
-              <NetworkSchedule
-                idPrefix="edit"
-                platforms={platforms}
-                value={schedule}
-                onChange={setSchedule}
-                allowPast
-              />
             </>
           )}
 

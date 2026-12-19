@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { scheduleComplete, scheduleDates, schedulePayload, withNetworks, type ScheduleValue } from "../../src/utils/networkSchedule";
+import { missingDate, scheduleComplete, scheduleDates, schedulePayload, withNetworks, type ScheduleValue } from "../../src/utils/networkSchedule";
 
 const base: ScheduleValue = { mode: "together", date: "2030-01-07", time: "09:00", networks: {} };
 const iso = (date: string, time: string) => new Date(`${date}T${time}`).toISOString();
@@ -60,6 +60,38 @@ describe("scheduleComplete and scheduleDates", () => {
 
   it("lists the dates that will be used", () => {
     expect(scheduleDates(base, ["linkedin", "facebook"])).toEqual([new Date("2030-01-07T09:00")]);
-    expect(scheduleDates(perNetwork, ["facebook"])).toEqual([new Date("2030-01-08T12:30")]);
+    const both = { ...perNetwork, networks: { ...perNetwork.networks, linkedin: { date: "2030-01-07", time: "18:00" } } };
+    expect(scheduleDates(both, ["linkedin", "facebook"])).toEqual([new Date("2030-01-07T18:00"), new Date("2030-01-08T12:30")]);
+  });
+});
+
+describe("missingDate", () => {
+  const value = { mode: "perNetwork" as const, date: "2026-12-21", time: "09:00", networks: { facebook: { date: "", time: "09:00" } } };
+
+  it("flags a network whose own date is incomplete", () => {
+    expect(missingDate(value, ["linkedin", "facebook"], "facebook")).toBe(true);
+    expect(missingDate(value, ["linkedin", "facebook"], "linkedin")).toBe(false);
+  });
+
+  it("flags nothing when all go together or for a single network", () => {
+    expect(missingDate({ ...value, mode: "together" }, ["linkedin", "facebook"], "facebook")).toBe(false);
+    expect(missingDate(value, ["facebook"], "facebook")).toBe(false);
+  });
+});
+
+describe("a single network left in perNetwork mode", () => {
+  // Its own date was cleared, then the other network removed: only the common date shows
+  const stale: ScheduleValue = { mode: "perNetwork", date: "2030-01-07", time: "09:00", networks: { linkedin: { date: "", time: "" } } };
+
+  it("uses the common date, the one on screen", () => {
+    expect(scheduleComplete(stale, ["linkedin"])).toBe(true);
+    expect(scheduleDates(stale, ["linkedin"])).toEqual([new Date("2030-01-07T09:00")]);
+    expect(schedulePayload(stale, ["linkedin"])).toBeNull();
+  });
+
+  it("still gives a post of its own for its own image, at the common date", () => {
+    expect(schedulePayload(stale, ["linkedin"], { linkedin: "https://x/i.jpg" })).toEqual([
+      { platform: "linkedin", scheduledFor: iso("2030-01-07", "09:00"), mediaUrl: "https://x/i.jpg" },
+    ]);
   });
 });

@@ -3,8 +3,8 @@ import { PLATFORMS, TONES } from "../assets/assets";
 import TonePicker from "../components/TonePicker";
 import MediaField from "../components/MediaField";
 import AIQuota from "../components/AIQuota";
-import NetworkSchedule from "../components/NetworkSchedule";
-import { emptySchedule, scheduleComplete, schedulePayload, type ScheduleValue } from "../utils/networkSchedule";
+import NetworkSchedule, { NetworkExtras } from "../components/NetworkSchedule";
+import { emptySchedule, missingDate, scheduleComplete, schedulePayload, type ScheduleValue } from "../utils/networkSchedule";
 import VariantEditor, { type VariantValue } from "../components/VariantEditor";
 import ImagePreview from "../components/ImagePreview";
 import type { PickedImage } from "../components/ImagePicker";
@@ -595,7 +595,7 @@ const AIComposer = () => {
             role="dialog"
             aria-modal="true"
             aria-labelledby="schedule-generation-title"
-            className="bg-white rounded-xl shadow-2xl w-full max-w-2xl border border-slate-100 overflow-hidden flex flex-col max-h-[90vh]"
+            className="bg-white rounded-xl shadow-2xl w-full max-w-4xl border border-slate-100 overflow-hidden flex flex-col max-h-[90vh]"
           >
             <div className="flex items-center justify-between px-8 py-4 border-b border-slate-100 bg-slate-50/30">
               <h3 id="schedule-generation-title" className="text-slate-900">{t("composer.modal.title")}</h3>
@@ -610,22 +610,82 @@ const AIComposer = () => {
 
             {/* One scroll for the whole window: the texts need room */}
             <div className="flex-1 overflow-y-auto">
-            <div className="px-8 pt-6 space-y-4">
-              <div className="bg-slate-50 rounded-2xl px-5 py-4 border border-slate-100 space-y-4">
-                <p className="text-slate-500 text-sm leading-relaxed whitespace-pre-wrap">
-                  {activeGeneration.prompt}
-                </p>
-              </div>
+            <div className="px-8 pt-6">
+              <p className="bg-slate-50 rounded-2xl px-5 py-4 border border-slate-100 text-slate-500 text-sm leading-relaxed whitespace-pre-wrap">
+                {activeGeneration.prompt}
+              </p>
             </div>
 
-            <div className="p-8 space-y-4">
+            <div className="p-8 space-y-6">
+              <div>
+                <span className="block text-xs text-slate-600 uppercase tracking-widest mb-3">
+                  {t("composer.modal.channels")}
+                </span>
+                <div className="flex flex-wrap gap-3">
+                  {available.loaded && available.platforms.length === 0 && <NoNetworkHint />}
+                  {available.platforms.map((p) => {
+                    const active = selectedPlatforms.includes(p.id);
+
+                    return (
+                      <button
+                        key={p.id}
+                        type="button"
+                        aria-label={p.name}
+                        aria-pressed={active}
+                        onClick={() =>
+                          setSelectedPlatforms((prev) =>
+                            prev.includes(p.id)
+                              ? prev.filter((x) => x !== p.id)
+                              : [...prev, p.id],
+                          )
+                        }
+                        className={`p-2.5 rounded-md border text-xs
+                    ${
+                      active
+                        ? "bg-brand-600 text-white"
+                        : "bg-white border-slate-200 text-slate-400 hover:border-slate-300"
+                    }`}
+                      >
+                        <p.icon className="size-4.5" />
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* The mode and the common date; each network's own date and
+                  image sit in its text tab */}
+              <NetworkSchedule
+                embedded
+                idPrefix="compose"
+                platforms={selectedPlatforms}
+                value={when}
+                onChange={setWhen}
+              />
+
               <div className="bg-slate-50 rounded-2xl p-6 border border-slate-100 space-y-4">
                 <VariantEditor
                   platforms={selectedPlatforms}
                   content={draft.content}
                   variants={draft.variants}
                   onChange={setDraft}
+                  flagged={(p) => missingDate(when, selectedPlatforms, p)}
+                  extra={(p) => (
+                    <NetworkExtras
+                      platform={p}
+                      idPrefix="compose"
+                      platforms={selectedPlatforms}
+                      value={when}
+                      onChange={setWhen}
+                      images={activeGeneration.mediaByPlatform}
+                      onImageChange={changeNetworkImage}
+                      commonImage={activeGeneration.mediaUrl || null}
+                    />
+                  )}
                 />
+                {selectedPlatforms.length > 1 && (
+                  <span className="block text-xs text-slate-500 uppercase">{t("networkSchedule.common")}</span>
+                )}
                 <MediaField
                   mediaUrl={activeGeneration.mediaUrl || null}
                   mediaType={activeGeneration.mediaType}
@@ -636,56 +696,7 @@ const AIComposer = () => {
               </div>
             </div>
 
-            <div className="p-8 bg-slate-50/50 border-t border-slate-50 space-y-8">
-              {/* Options */}
-              <div className="space-y-6">
-                <div>
-                  <span className="block text-xs text-slate-600 uppercase tracking-widest mb-4">
-                    {t("composer.modal.channels")}
-                  </span>
-                  <div className="flex flex-wrap gap-3">
-                    {available.loaded && available.platforms.length === 0 && <NoNetworkHint />}
-                    {available.platforms.map((p) => {
-                      const active = selectedPlatforms.includes(p.id);
-
-                      return (
-                        <button
-                          key={p.id}
-                          type="button"
-                          aria-label={p.name}
-                          aria-pressed={active}
-                          onClick={() =>
-                            setSelectedPlatforms((prev) =>
-                              prev.includes(p.id)
-                                ? prev.filter((x) => x !== p.id)
-                                : [...prev, p.id],
-                            )
-                          }
-                          className={`p-2.5 rounded-md border text-xs
-                      ${
-                        active
-                          ? "bg-brand-600 text-white"
-                          : "bg-white border-slate-200 text-slate-400 hover:border-slate-300"
-                      }`}
-                        >
-                          <p.icon className="size-4.5" />
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-
-                <NetworkSchedule
-                  idPrefix="compose"
-                  platforms={selectedPlatforms}
-                  value={when}
-                  onChange={setWhen}
-                  images={activeGeneration.mediaByPlatform}
-                  onImageChange={changeNetworkImage}
-                  commonImage={activeGeneration.mediaUrl || null}
-                />
-              </div>
-
+            <div className="px-8 pb-8">
               <button
                 onClick={handleSchedule}
                 disabled={scheduling}
