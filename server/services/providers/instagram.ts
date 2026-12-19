@@ -1,7 +1,7 @@
 import axios from "axios";
 import jwt from "jsonwebtoken";
 import { decryptToken } from "../../utils/tokenCrypto.js";
-import { ProviderAuthError } from "./errors.js";
+import { PROVIDER_TIMEOUT_MS, ProviderAuthError } from "./errors.js";
 import { textFor } from "../variants.js";
 import { insightValue, insightsUnavailable, type PostMetrics } from "../stats/metrics.js";
 
@@ -62,6 +62,7 @@ export const verifyInstagramState = (state: string) => {
 
 export const exchangeInstagramCode = async (code: string) => {
   const { data } = await axios.get(`${graph()}/oauth/access_token`, {
+    timeout: PROVIDER_TIMEOUT_MS,
     params: {
       client_id: process.env.FACEBOOK_APP_ID!,
       client_secret: process.env.FACEBOOK_APP_SECRET!,
@@ -82,6 +83,7 @@ export class NoInstagramAccountError extends Error {}
 // they shared several: one Instagram account per user in the beta)
 export const getInstagramProfile = async (accessToken: string) => {
   const { data } = await axios.get(`${graph()}/me/assigned_instagram_accounts`, {
+    timeout: PROVIDER_TIMEOUT_MS,
     params: { fields: "id,username,profile_picture_url", access_token: accessToken },
   });
   const account = data.data?.[0];
@@ -130,11 +132,13 @@ export const publishToInstagram = async (
 
   try {
     const { data: container } = await axios.post(`${graph()}/${igId}/media`, null, {
+      timeout: PROVIDER_TIMEOUT_MS,
       params: { image_url: instagramImageUrl(post.mediaUrl), caption: textFor(post, "instagram"), access_token: accessToken },
     });
 
     for (let attempt = 1; ; attempt++) {
       const { data } = await axios.get(`${graph()}/${container.id}`, {
+        timeout: PROVIDER_TIMEOUT_MS,
         params: { fields: "status_code", access_token: accessToken },
       });
       if (data.status_code === "FINISHED") break;
@@ -145,6 +149,7 @@ export const publishToInstagram = async (
     }
 
     const { data } = await axios.post(`${graph()}/${igId}/media_publish`, null, {
+      timeout: PROVIDER_TIMEOUT_MS,
       params: { creation_id: container.id, access_token: accessToken },
     });
     return data.id as string;
@@ -166,11 +171,13 @@ export const getInstagramMediaStats = async (account: any, mediaId: string): Pro
   const accessToken = decryptToken(account.accessToken);
   try {
     const { data } = await axios.get(`${graph()}/${mediaId}`, {
+      timeout: PROVIDER_TIMEOUT_MS,
       params: { fields: "like_count,comments_count", access_token: accessToken },
     });
     let insights: any = null;
     try {
       ({ data: insights } = await axios.get(`${graph()}/${mediaId}/insights`, {
+        timeout: PROVIDER_TIMEOUT_MS,
         params: { metric: "views,shares,saved", access_token: accessToken },
       }));
     } catch (err: any) {

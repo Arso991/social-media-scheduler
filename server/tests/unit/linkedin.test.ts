@@ -4,7 +4,9 @@ import jwt from "jsonwebtoken";
 import {
   LinkedInAuthError,
   escapeLittleText,
+  exchangeLinkedInCode,
   getLinkedInAuthUrl,
+  getLinkedInProfile,
   publishToLinkedIn,
   verifyLinkedInState,
 } from "../../services/providers/linkedin.js";
@@ -107,6 +109,7 @@ describe("publishToLinkedIn", () => {
     });
     expect(mockedAxios.get).toHaveBeenCalledWith("https://cdn.test/a.png", {
       responseType: "arraybuffer",
+      timeout: 60_000,
     });
     expect(mockedAxios.put.mock.calls[0][0]).toBe("https://upload.test/1");
     expect((mockedAxios.post.mock.calls[1][1] as any).content).toEqual({
@@ -145,5 +148,28 @@ describe("publishToLinkedIn", () => {
     const error = { response: { status: 500, data: { message: "boom" } } };
     mockedAxios.post.mockRejectedValueOnce(error);
     await expect(publishToLinkedIn(account(), { content: "x" })).rejects.toBe(error);
+  });
+});
+
+describe("waiting for LinkedIn", () => {
+  it("never waits more than 15 seconds for a call, or 60 seconds for moving an image", async () => {
+    mockedAxios.post.mockImplementation(async (url: string) =>
+      url.includes("initializeUpload")
+        ? { data: { value: { uploadUrl: "https://upload.test/1", image: "urn:li:image:9" } } }
+        : { data: { access_token: "t", expires_in: 3600 }, headers: { "x-restli-id": "urn:li:share:2" } },
+    );
+    mockedAxios.get.mockResolvedValue({ data: { sub: "abc123", name: "Awa" } });
+    mockedAxios.put.mockResolvedValue({});
+
+    await exchangeLinkedInCode("c");
+    await getLinkedInProfile("t");
+    await publishToLinkedIn(account(), { content: "Avec image", mediaUrl: "https://cdn.test/a.png", mediaType: "image" });
+
+    const last = (call: unknown[]) => call[call.length - 1];
+    const apiCalls = [...mockedAxios.post.mock.calls, mockedAxios.get.mock.calls[0]];
+    expect(apiCalls).toHaveLength(4);
+    for (const call of apiCalls) expect(last(call)).toMatchObject({ timeout: 15_000 });
+    const imageCalls = [mockedAxios.get.mock.calls[1], ...mockedAxios.put.mock.calls];
+    for (const call of imageCalls) expect(last(call)).toMatchObject({ timeout: 60_000 });
   });
 });

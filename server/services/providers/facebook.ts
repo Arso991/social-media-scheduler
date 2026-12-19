@@ -1,7 +1,7 @@
 import axios from "axios";
 import jwt from "jsonwebtoken";
 import { decryptToken } from "../../utils/tokenCrypto.js";
-import { ProviderAuthError } from "./errors.js";
+import { PROVIDER_TIMEOUT_MS, ProviderAuthError } from "./errors.js";
 import { textFor } from "../variants.js";
 import { insightValue, insightsUnavailable, type PostMetrics } from "../stats/metrics.js";
 
@@ -68,9 +68,11 @@ export const exchangeFacebookCode = async (code: string) => {
     client_secret: process.env.FACEBOOK_APP_SECRET!,
   };
   const short = await axios.get(`${graph()}/oauth/access_token`, {
+    timeout: PROVIDER_TIMEOUT_MS,
     params: { ...app, redirect_uri: process.env.FACEBOOK_REDIRECT_URI!, code },
   });
   const long = await axios.get(`${graph()}/oauth/access_token`, {
+    timeout: PROVIDER_TIMEOUT_MS,
     params: { ...app, grant_type: "fb_exchange_token", fb_exchange_token: short.data.access_token },
   });
   return long.data.access_token as string;
@@ -78,6 +80,7 @@ export const exchangeFacebookCode = async (code: string) => {
 
 export const listFacebookPages = async (userToken: string): Promise<FacebookPage[]> => {
   const { data } = await axios.get(`${graph()}/me/accounts`, {
+    timeout: PROVIDER_TIMEOUT_MS,
     params: { fields: "id,name,access_token,picture{url}", limit: 100, access_token: userToken },
   });
   return (data.data ?? []).map((p: any) => ({
@@ -91,6 +94,7 @@ export const listFacebookPages = async (userToken: string): Promise<FacebookPage
 // For the logs when no Page comes back: which permissions the user granted
 export const grantedFacebookPermissions = async (userToken: string) => {
   const { data } = await axios.get(`${graph()}/me/permissions`, {
+    timeout: PROVIDER_TIMEOUT_MS,
     params: { access_token: userToken },
   });
   return (data.data ?? [])
@@ -109,11 +113,13 @@ export const publishToFacebook = async (account: any, post: any) => {
   try {
     if (post.mediaUrl) {
       const { data } = await axios.post(`${graph()}/${pageId}/photos`, null, {
+        timeout: PROVIDER_TIMEOUT_MS,
         params: { url: post.mediaUrl, caption: textFor(post, "facebook"), access_token: accessToken },
       });
       return (data.post_id ?? data.id) as string;
     }
     const { data } = await axios.post(`${graph()}/${pageId}/feed`, null, {
+      timeout: PROVIDER_TIMEOUT_MS,
       params: { message: textFor(post, "facebook"), access_token: accessToken },
     });
     return data.id as string;
@@ -134,7 +140,7 @@ export const publishToFacebook = async (account: any, post: any) => {
 export const getFacebookPostStats = async (account: any, postId: string): Promise<PostMetrics> => {
   const accessToken = decryptToken(account.accessToken);
   try {
-    const read = (fields: string) => axios.get(`${graph()}/${postId}`, { params: { fields, access_token: accessToken } });
+    const read = (fields: string) => axios.get(`${graph()}/${postId}`, { timeout: PROVIDER_TIMEOUT_MS, params: { fields, access_token: accessToken } });
     let data: any;
     try {
       ({ data } = await read("reactions.summary(total_count).limit(0),comments.summary(total_count).limit(0),shares"));
@@ -147,6 +153,7 @@ export const getFacebookPostStats = async (account: any, postId: string): Promis
     let views: number | null = null;
     try {
       const { data: insights } = await axios.get(`${graph()}/${postId}/insights`, {
+        timeout: PROVIDER_TIMEOUT_MS,
         params: { metric: "post_media_view", access_token: accessToken },
       });
       views = insightValue(insights, "post_media_view");
