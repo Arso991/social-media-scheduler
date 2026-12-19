@@ -79,7 +79,7 @@ export const ensureVeille = async (
     const result = await Veille.findOneAndUpdate(
       key,
       { $setOnInsert: { status: "pending", attemptedAt: now } },
-      { upsert: true, new: true, includeResultMetadata: true },
+      { upsert: true, returnDocument: "after", includeResultMetadata: true },
     );
     doc = result.value;
     created = !result.lastErrorObject?.updatedExisting;
@@ -99,7 +99,7 @@ export const ensureVeille = async (
     const claimed = await Veille.findOneAndUpdate(
       { _id: doc._id, status: doc.status, attemptedAt: doc.attemptedAt },
       { $set: { status: "pending", attemptedAt: now } },
-      { new: true },
+      { returnDocument: "after" },
     );
     if (claimed) return { veille: claimed, work: generate(claimed, business, now) };
     return { veille: (await Veille.findById(doc._id)) ?? doc, work: null };
@@ -110,7 +110,7 @@ export const ensureVeille = async (
     const claimed = await Veille.findOneAndUpdate(
       { _id: doc._id, webMissing: true, webAttempts: doc.webAttempts, attemptedAt: doc.attemptedAt },
       { $set: { attemptedAt: now }, $inc: { webAttempts: 1 } },
-      { new: true },
+      { returnDocument: "after" },
     );
     if (claimed) return { veille: claimed, work: retryWeb(claimed, business) };
   }
