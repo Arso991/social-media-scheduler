@@ -24,10 +24,10 @@ export const getStats = async (req: Request & { user?: any }, res: Response): Pr
       .lean();
 
     // The tone of the generation a post was written from, to write another alike
-    const generations = await Generation.find({ post: { $in: posts.map((p) => p._id) } })
-      .select("post tone")
+    const generations = await Generation.find({ posts: { $in: posts.map((p) => p._id) } })
+      .select("posts tone")
       .lean();
-    const toneOf = new Map(generations.map((g) => [String(g.post), g.tone]));
+    const toneOf = new Map(generations.flatMap((g) => (g.posts ?? []).map((id) => [String(id), g.tone] as const)));
 
     res.json({
       days,

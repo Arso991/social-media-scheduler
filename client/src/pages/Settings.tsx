@@ -6,6 +6,7 @@ import { toast } from "react-hot-toast";
 import api from "../api/axios";
 import { useAuth, type Business } from "../context/AuthContext";
 import BusinessForm from "../components/BusinessForm";
+import { useClearDrafts, useDraft } from "../hooks/useDraft";
 import { apiErrorMessage } from "../api/errors";
 
 export default function Settings() {
@@ -15,7 +16,9 @@ export default function Settings() {
   const [confirming, setConfirming] = useState(false);
   const [password, setPassword] = useState("");
   const [deleting, setDeleting] = useState(false);
-  const [business, setBusiness] = useState<Business>(user?.business ?? {});
+  // Kept through a reload or a lost connection, until it is saved
+  const [business, setBusiness] = useDraft<Business>("settings.business", user?.business ?? {});
+  const clearDrafts = useClearDrafts();
   const [savingBusiness, setSavingBusiness] = useState(false);
 
   const saveBusiness = async (e: React.FormEvent) => {
@@ -23,6 +26,7 @@ export default function Settings() {
     setSavingBusiness(true);
     try {
       const { data } = await api.patch("/api/auth/me", { business });
+      clearDrafts("settings.business");
       updateUser(data);
       toast.success(t("settings.business.saved"));
     } catch (error) {

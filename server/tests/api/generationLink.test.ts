@@ -30,11 +30,12 @@ describe("Scheduling a generation", () => {
     const res = await schedule(auth, generation._id.toString());
 
     expect(res.status).toBe(201);
-    expect((await Generation.findById(generation._id))!.post?.toString()).toBe(res.body._id);
+    expect((await Generation.findById(generation._id))!.posts.map(String)).toEqual([res.body._id]);
 
     const list = await request(app).get("/api/posts/generations").set("Authorization", auth);
     expect(list.body[0].content).toBe("Le café est prêt");
-    expect(list.body[0].post).toMatchObject({
+    expect(list.body[0].posts).toHaveLength(1);
+    expect(list.body[0].posts[0]).toMatchObject({
       _id: res.body._id,
       content: "Le café est prêt, version relue",
       status: "scheduled",
@@ -58,7 +59,7 @@ describe("Scheduling a generation", () => {
     const first = await schedule(auth, generation._id.toString());
 
     await request(app).delete(`/api/posts/${first.body._id}`).set("Authorization", auth).expect(204);
-    expect((await Generation.findById(generation._id))!.post).toBeUndefined();
+    expect((await Generation.findById(generation._id))!.posts).toEqual([]);
 
     const res = await schedule(auth, generation._id.toString());
     expect(res.status).toBe(201);
@@ -67,12 +68,30 @@ describe("Scheduling a generation", () => {
   it("does not block on a link to a post that no longer exists", async () => {
     const { user, auth } = await createUser();
     const gone = await createPost(user);
-    const generation = await createGeneration(user, { post: gone._id });
+    const generation = await createGeneration(user, { posts: [gone._id] });
     await gone.deleteOne();
 
     const list = await request(app).get("/api/posts/generations").set("Authorization", auth);
-    expect(list.body[0].post).toBeNull();
+    expect(list.body[0].posts).toEqual([]);
     expect((await schedule(auth, generation._id.toString())).status).toBe(201);
+  });
+
+  it("stays scheduled while one of its posts remains", async () => {
+    const { user, auth } = await createUser();
+    const a = await createPost(user, { platforms: ["linkedin"] });
+    const b = await createPost(user, { platforms: ["facebook"] });
+    const generation = await createGeneration(user, { posts: [a._id, b._id] });
+    const id = generation._id.toString();
+
+    await request(app).delete(`/api/posts/${a._id}`).set("Authorization", auth).expect(204);
+    expect((await Generation.findById(id))!.posts.map(String)).toEqual([b._id.toString()]);
+    expect((await request(app).patch(`/api/posts/generations/${id}`).set("Authorization", auth).send({ content: "x" })).status).toBe(409);
+    expect((await request(app).delete(`/api/posts/generations/${id}`).set("Authorization", auth)).status).toBe(409);
+    expect((await schedule(auth, id)).status).toBe(409);
+
+    await request(app).delete(`/api/posts/${b._id}`).set("Authorization", auth).expect(204);
+    expect((await Generation.findById(id))!.posts).toEqual([]);
+    expect((await request(app).delete(`/api/posts/generations/${id}`).set("Authorization", auth)).status).toBe(204);
   });
 
   it("answers 404 for another user's generation or a malformed id, and creates nothing", async () => {

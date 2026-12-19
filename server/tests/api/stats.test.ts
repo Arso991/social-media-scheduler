@@ -155,7 +155,7 @@ describe("statistics", () => {
     const ig = await createDirectInstagramAccount(user);
     const recent = await published(user, [fb, ig], 1, { content: "Récent" });
     await published(user, [fb], 40, { content: "Ancien" });
-    await Generation.create({ user: user._id, prompt: "p", content: "Récent", tone: "Créatif", post: recent._id });
+    await Generation.create({ user: user._id, prompt: "p", content: "Récent", tone: "Créatif", posts: [recent._id] });
     await request(app).post("/api/stats/refresh").set("Authorization", auth);
 
     const month = await request(app).get("/api/stats").set("Authorization", auth);

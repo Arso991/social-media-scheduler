@@ -181,3 +181,48 @@ describe("POST /api/posts/generate", () => {
     expect(empty.status).toBe(400);
   });
 });
+
+describe("POST /api/images/upload", () => {
+  const upload = (auth: string) => request(app).post("/api/images/upload").set("Authorization", auth);
+
+  it("stores an image of the user's and gives its address", async () => {
+    const { auth } = await createUser();
+    const res = await upload(auth).attach("media", Buffer.from("png"), { filename: "a.png", contentType: "image/png" });
+    expect(res.status).toBe(201);
+    expect(res.body).toEqual({ mediaUrl: STORED, mediaType: "image" });
+    expect(cloudinary.uploader.upload_stream).toHaveBeenCalledWith(
+      { resource_type: "image", folder: "social-scheduler" },
+      expect.any(Function),
+    );
+  });
+
+  it("refuses a file that is not an image, or no file", async () => {
+    const { auth } = await createUser();
+    const text = await upload(auth).attach("media", Buffer.from("x"), { filename: "a.txt", contentType: "text/plain" });
+    expect(text.status).toBe(400);
+    expect((await upload(auth)).status).toBe(400);
+    expect(cloudinary.uploader.upload_stream).not.toHaveBeenCalled();
+  });
+
+  it("answers 502 when the storage fails", async () => {
+    const { auth } = await createUser();
+    vi.mocked(cloudinary.uploader.upload_stream).mockImplementation(((_o: any, cb: any) => ({
+      end: () => cb(new Error("down")),
+    })) as any);
+    const res = await upload(auth).attach("media", Buffer.from("png"), { filename: "a.png", contentType: "image/png" });
+    expect(res.status).toBe(502);
+  });
+});
+
+describe("POST /api/images/upload, size", () => {
+  it("refuses an image over 10 MB without storing it", async () => {
+    const { auth } = await createUser();
+    const res = await request(app)
+      .post("/api/images/upload")
+      .set("Authorization", auth)
+      .attach("media", Buffer.alloc(10 * 1024 * 1024 + 1), { filename: "big.png", contentType: "image/png" });
+    expect(res.status).toBe(413);
+    expect(res.body.message).toMatch(/10 Mo/);
+    expect(cloudinary.uploader.upload_stream).not.toHaveBeenCalled();
+  });
+});

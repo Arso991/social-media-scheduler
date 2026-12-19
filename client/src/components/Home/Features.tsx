@@ -1,18 +1,22 @@
-import { CalendarDaysIcon, CheckIcon, Clock3Icon, Wand2Icon, Share2Icon, ZapIcon, BarChart3Icon, HashIcon } from "lucide-react";
+import { BarChart3Icon, CalendarDaysIcon, CheckIcon, Clock3Icon, ImageIcon, LayersIcon, MegaphoneIcon, NewspaperIcon, Share2Icon, Wand2Icon, ZapIcon } from "lucide-react";
 import { PLATFORMS } from "../../assets/assets";
 import type { CSSProperties } from "react";
 import { useTranslation } from "react-i18next";
 import { useReveal } from "../../hooks/useReveal";
 import { APP_NAME } from "../../config/brand";
 
-// "publishing" is the promise of the product: it gets the big card
+// "publishing" is the promise of the product: it gets the big card. With 8
+// small ones, every row of the 3-column grid is full.
 const features = [
     { icon: ZapIcon, key: "publishing" },
     { icon: Wand2Icon, key: "ai" },
-    { icon: CalendarDaysIcon, key: "scheduling" },
+    { icon: LayersIcon, key: "variants" },
+    { icon: ImageIcon, key: "images" },
+    { icon: CalendarDaysIcon, key: "calendar" },
+    { icon: MegaphoneIcon, key: "campaigns" },
+    { icon: NewspaperIcon, key: "veille" },
+    { icon: BarChart3Icon, key: "stats" },
     { icon: Share2Icon, key: "multiPlatform" },
-    { icon: BarChart3Icon, key: "dashboard" },
-    { icon: HashIcon, key: "hashtags" },
 ];
 
 // The big card's picture: a week where posts go out on their own.

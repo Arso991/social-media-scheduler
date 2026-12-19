@@ -33,10 +33,18 @@ export type Post = {
   imagePrompt?: string;
   imageKeywords?: string;
   imageError?: string;
-  // AI generations: the post scheduled from it (null once that post is deleted)
-  post?: Pick<Post, "_id" | "content" | "variants" | "status" | "scheduledFor" | "publishedAt" | "mediaUrl" | "mediaType"> | null;
+  // AI generations: the posts scheduled from it, one per network when each
+  // has its own date (deleted ones are left out)
+  posts?: PostSummary[];
+  // AI generations: an image imported for a single network
+  mediaByPlatform?: Record<string, string>;
   campaignPhase?: "teasing" | "value" | "proof" | "cta" | string;
 };
+
+export type PostSummary = Pick<
+  Post,
+  "_id" | "content" | "variants" | "platforms" | "status" | "scheduledFor" | "publishedAt" | "mediaUrl" | "mediaType"
+>;
 
 export type Campaign = {
   _id: string;

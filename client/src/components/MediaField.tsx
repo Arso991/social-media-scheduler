@@ -1,6 +1,9 @@
 import { useState } from "react";
-import { ImagePlusIcon, RefreshCwIcon, Trash2Icon, ZoomInIcon } from "lucide-react";
+import { ImagePlusIcon, Loader2Icon, RefreshCwIcon, Trash2Icon, UploadIcon, ZoomInIcon } from "lucide-react";
 import { useTranslation } from "react-i18next";
+import { toast } from "react-hot-toast";
+import { uploadImage } from "../utils/uploadImage";
+import { apiErrorMessage } from "../api/errors";
 import ImagePicker, { type PickedImage } from "./ImagePicker";
 import ImagePreview from "./ImagePreview";
 
@@ -18,6 +21,38 @@ const MediaField = ({ mediaUrl, mediaType, onChange, query, prompt }: MediaField
   const { t } = useTranslation();
   const [picking, setPicking] = useState(false);
   const [previewing, setPreviewing] = useState(false);
+  const [uploading, setUploading] = useState(false);
+
+  // An image from the user's own files, stored at once
+  const importFile = async (file?: File) => {
+    if (!file) return;
+    setUploading(true);
+    try {
+      onChange(await uploadImage(file));
+    } catch (error) {
+      toast.error(apiErrorMessage(error, t("networkSchedule.uploadFailed")));
+    } finally {
+      setUploading(false);
+    }
+  };
+
+  const importButton = (
+    <label className="inline-flex items-center justify-center gap-2 px-4 py-2 border border-slate-200 text-slate-600 hover:bg-slate-50 rounded-lg text-sm cursor-pointer has-focus-visible:ring-2 has-focus-visible:ring-brand-500">
+      {uploading ? <Loader2Icon className="size-4 animate-spin" aria-hidden /> : <UploadIcon className="size-4" aria-hidden />}
+      {t("images.import")}
+      <input
+        type="file"
+        accept="image/*"
+        className="sr-only"
+        disabled={uploading}
+        aria-label={t("images.importLabel")}
+        onChange={(e) => {
+          importFile(e.target.files?.[0]);
+          e.target.value = "";
+        }}
+      />
+    </label>
+  );
 
   return (
     <div>
@@ -44,6 +79,7 @@ const MediaField = ({ mediaUrl, mediaType, onChange, query, prompt }: MediaField
               <RefreshCwIcon className="size-4" aria-hidden />
               {t("images.change")}
             </button>
+            {importButton}
             <button type="button" onClick={() => onChange(null)} className="inline-flex items-center justify-center gap-2 px-4 py-2 text-red-600 hover:bg-red-50 rounded-lg text-sm">
               <Trash2Icon className="size-4" aria-hidden />
               {t("images.remove")}
@@ -51,10 +87,13 @@ const MediaField = ({ mediaUrl, mediaType, onChange, query, prompt }: MediaField
           </div>
         </div>
       ) : (
-        <button type="button" onClick={() => setPicking(true)} className="inline-flex items-center justify-center gap-2 px-4 py-2 border border-slate-200 text-slate-600 hover:bg-slate-50 rounded-lg text-sm w-full border-dashed">
-          <ImagePlusIcon className="size-4" aria-hidden />
-          {t("images.add")}
-        </button>
+        <div className="grid grid-cols-1 sm:grid-cols-[1fr_auto] gap-2">
+          <button type="button" onClick={() => setPicking(true)} className="inline-flex items-center justify-center gap-2 px-4 py-2 border border-slate-200 text-slate-600 hover:bg-slate-50 rounded-lg text-sm w-full border-dashed">
+            <ImagePlusIcon className="size-4" aria-hidden />
+            {t("images.add")}
+          </button>
+          {importButton}
+        </div>
       )}
       {previewing && mediaUrl && (
         <ImagePreview src={mediaUrl} video={mediaType === "video"} onClose={() => setPreviewing(false)} />

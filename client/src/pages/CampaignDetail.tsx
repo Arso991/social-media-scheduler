@@ -177,10 +177,9 @@ const CampaignDetail = () => {
         <PostEditModal
           post={selected}
           onClose={() => setSelected(null)}
-          onSaved={(saved) => {
+          onSaved={(saved, created = []) => {
             setPosts((list) =>
-              list
-                .map((p) => (p._id === saved._id ? saved : p))
+              [...list.map((p) => (p._id === saved._id ? saved : p)), ...created]
                 .sort(
                   (a, b) =>
                     new Date(a.scheduledFor ?? 0).getTime() - new Date(b.scheduledFor ?? 0).getTime(),

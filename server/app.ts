@@ -38,6 +38,8 @@ app.use(
       if (!isProduction() && /^http:\/\/localhost:\d+$/.test(origin)) return done(null, true);
       done(null, false);
     },
+    // Read by the composer to show how many generations there are in all
+    exposedHeaders: ["X-Total-Count"],
   }),
 );
 app.use(express.json({ limit: "1mb" }));

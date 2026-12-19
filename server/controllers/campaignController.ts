@@ -37,18 +37,37 @@ export const createCampaign = async (req: AuthRequest, res: Response): Promise<v
       res.status(400).json({ message: "Choisissez au moins un réseau" });
       return;
     }
-    const dates = Array.isArray(slots) ? slots.map((s) => new Date(s)) : [];
-    if (dates.length === 0 || dates.length > MAX_CAMPAIGN_POSTS) {
+    // A slot is one date for every network, or one date per network
+    // ({ linkedin: ISO, facebook: ISO }): all slots of the same kind
+    const list: unknown[] = Array.isArray(slots) ? slots : [];
+    if (list.length === 0 || list.length > MAX_CAMPAIGN_POSTS) {
       res.status(400).json({ message: `Une campagne compte de 1 à ${MAX_CAMPAIGN_POSTS} posts` });
       return;
     }
-    if (dates.some((d) => isNaN(d.getTime()) || d.getTime() <= Date.now())) {
+    const perNetwork = list.every((s) => s !== null && typeof s === "object" && !Array.isArray(s));
+    if (!perNetwork && !list.every((s) => typeof s === "string")) {
+      res.status(400).json({ message: "Créneaux invalides" });
+      return;
+    }
+    const wanted = [...platforms].sort().join();
+    if (perNetwork && list.some((s) => Object.keys(s as object).sort().join() !== wanted)) {
+      res.status(400).json({ message: "Indiquez une heure pour chacun des réseaux de la campagne" });
+      return;
+    }
+    const slotDates: Date[][] = list.map((s) =>
+      perNetwork
+        ? (platforms as string[]).map((p) => new Date(String((s as Record<string, unknown>)[p])))
+        : [new Date(s as string)],
+    );
+    if (slotDates.flat().some((d) => isNaN(d.getTime()) || d.getTime() <= Date.now())) {
       res.status(400).json({ message: "Toutes les dates de la campagne doivent être à venir" });
       return;
     }
-    dates.sort((a, b) => a.getTime() - b.getTime());
-    const startDate = dates[0];
-    const endDate = dates[dates.length - 1];
+    // In order of each slot's first date; the plan follows that order
+    const earliest = (dates: Date[]) => Math.min(...dates.map((d) => d.getTime()));
+    const ordered = slotDates.map((dates, i) => ({ dates, i })).sort((a, b) => earliest(a.dates) - earliest(b.dates));
+    const startDate = new Date(earliest(ordered[0].dates));
+    const endDate = new Date(Math.max(...slotDates.flat().map((d) => d.getTime())));
     const weeks = Math.max(1, Math.ceil((endDate.getTime() - startDate.getTime() + 1) / WEEK));
 
     // One AI request for the whole plan, so it counts as one
@@ -57,7 +76,7 @@ export const createCampaign = async (req: AuthRequest, res: Response): Promise<v
         topic: cleanTopic,
         tone,
         platforms,
-        count: dates.length,
+        count: ordered.length,
         weeks,
         business: req.user.business,
       }),
@@ -73,15 +92,13 @@ export const createCampaign = async (req: AuthRequest, res: Response): Promise<v
       endDate,
     });
     const posts = await Post.insertMany(
-      plan.posts.map((p, i) => ({
-        user: req.user._id,
-        content: p.content,
-        platforms,
-        scheduledFor: dates[i],
-        status: "draft",
-        campaign: campaign._id,
-        campaignPhase: p.phase,
-      })),
+      plan.posts.flatMap((p, n) => {
+        const { dates } = ordered[n];
+        const common = { user: req.user._id, content: p.content, status: "draft", campaign: campaign._id, campaignPhase: p.phase };
+        return perNetwork
+          ? (platforms as string[]).map((platform, k) => ({ ...common, platforms: [platform], scheduledFor: dates[k] }))
+          : [{ ...common, platforms, scheduledFor: dates[0] }];
+      }),
     );
 
     res.status(201).json({ campaign, posts });

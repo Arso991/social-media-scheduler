@@ -56,3 +56,18 @@ export const campaignSlots = (start: string, weeks: number, perWeek: number, tim
   }
   return slots;
 };
+
+// A campaign where each network has its own hour: the same day as the slot,
+// or one or two days later
+export type NetworkTime = { offset: 0 | 1 | 2; time: string };
+
+export const networkSlots = (slots: Date[], times: Record<string, NetworkTime>): Record<string, string>[] =>
+  slots.map((slot) =>
+    Object.fromEntries(
+      Object.entries(times).map(([platform, { offset, time }]) => {
+        const [hours, minutes] = time.split(":").map(Number);
+        const at = new Date(slot.getFullYear(), slot.getMonth(), slot.getDate() + offset, hours, minutes);
+        return [platform, at.toISOString()];
+      }),
+    ),
+  );

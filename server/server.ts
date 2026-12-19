@@ -62,6 +62,9 @@ console.log(
 );
 
 await connectDB();
+const { migrateGenerationPosts } = await import("./migrations/generationPosts.js");
+const migrated = await migrateGenerationPosts();
+if (migrated) console.log(`Generations: ${migrated} linked post(s) moved to the new list`);
 initScheduler();
 
 app.listen(port, () => {

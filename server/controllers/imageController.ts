@@ -77,3 +77,18 @@ export const generateImage = async (req: Request & { user?: any }, res: Response
     });
   }
 };
+
+// Store an image of the user's, before any post exists (composer, post editor)
+// POST /api/images/upload  (multipart, field "media")
+export const uploadImage = async (req: Request, res: Response): Promise<void> => {
+  if (!req.file || !req.file.mimetype.startsWith("image/")) {
+    res.status(400).json({ message: "Choisissez une image" });
+    return;
+  }
+  try {
+    res.status(201).json({ mediaUrl: await storeBuffer(req.file.buffer, MEDIA_FOLDER), mediaType: "image" });
+  } catch (error: any) {
+    console.error("Cloudinary : échec de l'envoi", error?.message);
+    res.status(502).json({ message: "Impossible d'enregistrer cette image. Réessayez." });
+  }
+};

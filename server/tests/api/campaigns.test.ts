@@ -78,6 +78,47 @@ describe("POST /api/campaigns", () => {
     expect(planCampaign).not.toHaveBeenCalled();
   });
 
+  it("gives each network its own post when each has its own hour", async () => {
+    const { user, auth } = await createUser();
+    const at = (day: number, hour: number) => {
+      const d = inDays(day);
+      d.setHours(hour, 0, 0, 0);
+      return d.toISOString();
+    };
+    const perNetwork = [
+      { linkedin: at(1, 9), facebook: at(2, 18) },
+      { linkedin: at(3, 9), facebook: at(4, 18) },
+    ];
+
+    const res = await createCampaign(auth, { slots: perNetwork });
+
+    expect(res.status).toBe(201);
+    expect(planCampaign).toHaveBeenCalledWith(expect.objectContaining({ count: 2 }));
+    expect(res.body.posts).toHaveLength(4);
+    const posts = await Post.find({ user: user._id }).sort({ scheduledFor: 1 });
+    expect(posts.map((p) => [p.platforms[0], p.platforms.length, p.content, p.campaignPhase, p.scheduledFor.toISOString()])).toEqual([
+      ["linkedin", 1, "Post 1", "teasing", perNetwork[0].linkedin],
+      ["facebook", 1, "Post 1", "teasing", perNetwork[0].facebook],
+      ["linkedin", 1, "Post 2", "value", perNetwork[1].linkedin],
+      ["facebook", 1, "Post 2", "value", perNetwork[1].facebook],
+    ]);
+    expect(res.body.campaign.startDate).toBe(perNetwork[0].linkedin);
+    expect(res.body.campaign.endDate).toBe(perNetwork[1].facebook);
+  });
+
+  it.each([
+    ["a past date for one network", [{ linkedin: inDays(1).toISOString(), facebook: inDays(-1).toISOString() }]],
+    ["networks that are not the campaign's", [{ linkedin: inDays(1).toISOString(), twitter: inDays(2).toISOString() }]],
+    ["a missing network", [{ linkedin: inDays(1).toISOString() }]],
+    ["slots of both kinds", [inDays(1).toISOString(), { linkedin: inDays(2).toISOString(), facebook: inDays(2).toISOString() }]],
+  ])("answers 400 for %s, without calling the AI", async (_label, perNetwork) => {
+    const { auth } = await createUser();
+    const res = await createCampaign(auth, { slots: perNetwork });
+    expect(res.status).toBe(400);
+    expect(planCampaign).not.toHaveBeenCalled();
+    expect(await Post.countDocuments()).toBe(0);
+  });
+
   it("answers 503 and creates nothing when the AI is unavailable", async () => {
     vi.mocked(planCampaign).mockRejectedValue(new AIUnavailableError("Quota atteint"));
     const { auth } = await createUser();

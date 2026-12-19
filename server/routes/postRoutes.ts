@@ -8,6 +8,7 @@ import {
   schedulePost,
   updatePost,
   deletePost,
+  splitPost,
 } from "../controllers/postController.js";
 import { upload } from "../config/multer.js";
 
@@ -20,6 +21,7 @@ postRouter.delete("/generations/:id", deleteGeneration);
 postRouter.post("/", upload.single("media"), schedulePost);
 postRouter.post("/generate", generatePost);
 postRouter.patch("/:id", updatePost);
+postRouter.post("/:id/split", splitPost);
 postRouter.delete("/:id", deletePost);
 
 export default postRouter;

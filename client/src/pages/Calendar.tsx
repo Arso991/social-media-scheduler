@@ -331,8 +331,8 @@ const Calendar = () => {
         <PostEditModal
           post={selected}
           onClose={() => setSelected(null)}
-          onSaved={(saved) => {
-            setPosts((list) => list.map((p) => (p._id === saved._id ? saved : p)));
+          onSaved={(saved, created = []) => {
+            setPosts((list) => [...list.map((p) => (p._id === saved._id ? saved : p)), ...created]);
             setSelected(null);
           }}
           onDeleted={(id) => {

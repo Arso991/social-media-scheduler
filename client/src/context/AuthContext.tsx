@@ -1,5 +1,6 @@
 import React, { createContext, useContext, useEffect, useState } from "react";
 import api from "../api/axios";
+import { clearDrafts } from "../utils/drafts";
 
 // customSector: the user's own words when no sector fits (sector "other")
 export type Business = { sector?: string; customSector?: string; description?: string };
@@ -66,6 +67,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
   };
 
   const logout = () => {
+    // Drafts may hold private texts: none is left behind on a shared computer
+    clearDrafts();
     setUser(null);
     setToken(null);
     localStorage.removeItem("user");

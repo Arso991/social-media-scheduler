@@ -97,3 +97,28 @@ describe("Settings page, business", () => {
     expect(JSON.parse(localStorage.getItem("user")!).business.sector).toBe("fashion");
   });
 });
+
+describe("Settings, the business through a reload", () => {
+  beforeEach(() => {
+    logIn({ business: { sector: "tech", description: "Sites web" } });
+    vi.mocked(api.patch).mockReset();
+  });
+
+  it("gives back the description typed before the reload, and forgets it once saved", async () => {
+    const first = renderAt("/settings", routes);
+    await userEvent.type(screen.getByLabelText("Votre activité en une phrase"), " pour PME");
+    first.unmount();
+
+    const again = renderAt("/settings", routes);
+    expect(screen.getByLabelText("Votre activité en une phrase")).toHaveValue("Sites web pour PME");
+
+    vi.mocked(api.patch).mockResolvedValue({
+      data: { _id: "u1", name: "Awa", email: "awa@example.com", business: { sector: "tech", description: "Sites web pour PME" } },
+    });
+    await userEvent.click(screen.getAllByRole("button", { name: "Enregistrer" })[0]);
+    await waitFor(() => expect(api.patch).toHaveBeenCalled());
+    again.unmount();
+
+    expect(Object.keys(localStorage).filter((k) => k.startsWith("calenpost:draft:"))).toEqual([]);
+  });
+});
