@@ -20,6 +20,17 @@ const FETCHERS: Record<string, (account: any, id: string) => Promise<PostMetrics
 const cannotBeRead = (error: any) =>
   error instanceof ProviderAuthError || error?.response?.data?.error?.code === 100;
 
+// What Meta says when it refuses a read (its message and codes), which the
+// HTTP status alone does not tell; never the request, which holds the token
+const failureDetail = (error: any) => {
+  const graph = error?.response?.data?.error;
+  if (!graph) return error?.message;
+  const codes = [graph.code != null && `code ${graph.code}`, graph.error_subcode != null && `sous-code ${graph.error_subcode}`]
+    .filter(Boolean)
+    .join(", ");
+  return `${graph.message ?? error?.message}${codes ? ` (${codes})` : ""}`;
+};
+
 // Reads again the figures older than 6 hours of the posts published in the
 // last 90 days, and returns how many were saved. A failure skips that one.
 export const refreshStats = async (userId: string, now = new Date()): Promise<number> => {
@@ -87,7 +98,7 @@ export const refreshStats = async (userId: string, now = new Date()): Promise<nu
           await Post.updateOne(at, { $set: { "externalPosts.$.metrics": metrics } });
           saved++;
         } catch (error: any) {
-          console.error(`Statistiques ${entry.platform} : échec`, error?.message);
+          console.error(`Statistiques ${entry.platform} : échec`, failureDetail(error));
           // A post that can't be read (access refused, post deleted) waits
           // 6 hours like the others; a passing failure is tried next time,
           // and the figures already saved stay.

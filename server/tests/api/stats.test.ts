@@ -110,6 +110,26 @@ describe("statistics", () => {
     expect(saved?.externalPosts[0].metricsAt).toEqual(old);
   });
 
+  it("logs Meta's reason when a read is refused, not only its status", async () => {
+    const { user, auth } = await createUser();
+    const fb = await createDirectFacebookAccount(user);
+    await published(user, [fb]);
+    facebookStats.mockRejectedValue(
+      Object.assign(new Error("Request failed with status code 400"), {
+        response: { status: 400, data: { error: { message: "(#12) deprecated field", code: 12, error_subcode: 33 } } },
+      }),
+    );
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+
+    await request(app).post("/api/stats/refresh").set("Authorization", auth);
+
+    const line = log.mock.calls.map((c) => c.join(" ")).find((l) => l.includes("Statistiques facebook"));
+    log.mockRestore();
+    expect(line).toContain("(#12) deprecated field");
+    expect(line).toContain("code 12");
+    expect(line).toContain("sous-code 33");
+  });
+
   it("waits 6 hours before reading again a post that can't be read", async () => {
     const { user, auth } = await createUser();
     const fb = await createDirectFacebookAccount(user);
