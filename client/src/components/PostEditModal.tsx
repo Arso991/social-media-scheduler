@@ -12,14 +12,17 @@ import { dayKey, isPast, timeKey } from "../utils/calendar";
 import { isEditable, STATUS_STYLES } from "../utils/postStatus";
 import MediaField from "./MediaField";
 import VariantEditor from "./VariantEditor";
-import DateTimeField from "./DateTimeField";
+import NetworkSchedule from "./NetworkSchedule";
+import { scheduleDates, schedulePayload, type ScheduleValue } from "../utils/networkSchedule";
 import { useAvailablePlatforms } from "../hooks/useAvailablePlatforms";
 import NoNetworkHint from "./NoNetworkHint";
+import { useClearDrafts, useDraft } from "../hooks/useDraft";
 
 interface PostEditModalProps {
   post: Post;
   onClose: () => void;
-  onSaved: (post: Post) => void;
+  // `created`: the other networks' posts, when the post was split by network
+  onSaved: (post: Post, created?: Post[]) => void;
   onDeleted: (id: string) => void;
 }
 
@@ -27,16 +30,41 @@ const PostEditModal = ({ post, onClose, onSaved, onDeleted }: PostEditModalProps
   const { t } = useTranslation();
   const editable = isEditable(post.status);
   const when = new Date(post.scheduledFor ?? post.createdAt);
-  const [content, setContent] = useState(post.content);
+  // Unsaved edits are kept through a reload or a lost connection
+  const draftKey = `post.${post._id}.`;
+  const clearDrafts = useClearDrafts();
+  const [content, setContent, , contentRestored] = useDraft(`${draftKey}content`, post.content);
   // Posts written per network keep one text per network
   const hasVersions = Object.keys(post.variants ?? {}).length > 0;
-  const [variants, setVariants] = useState<Record<string, string>>(post.variants ?? {});
-  const [platforms, setPlatforms] = useState<string[]>(post.platforms ?? []);
+  const [variants, setVariants, , variantsRestored] = useDraft<Record<string, string>>(`${draftKey}variants`, post.variants ?? {});
+  const [platforms, setPlatforms, , platformsRestored] = useDraft<string[]>(`${draftKey}platforms`, post.platforms ?? []);
   // Connected networks, plus the post's own so a disconnected one can be taken off
   const available = useAvailablePlatforms(post.platforms ?? []);
-  const [date, setDate] = useState(dayKey(when));
-  const [time, setTime] = useState(timeKey(when));
-  const [media, setMedia] = useState({ mediaUrl: post.mediaUrl || null, mediaType: post.mediaType ?? null });
+  const [date, setDate, , dateRestored] = useDraft(`${draftKey}date`, dayKey(when));
+  const [time, setTime, , timeRestored] = useDraft(`${draftKey}time`, timeKey(when));
+  // Each network at its own date: the post is split into one post per network
+  const [split, setSplit, , splitRestored] = useDraft<Pick<ScheduleValue, "mode" | "networks">>(`${draftKey}split`, {
+    mode: "together",
+    networks: {},
+  });
+  const schedule: ScheduleValue = { ...split, date, time };
+  const setSchedule = (value: ScheduleValue) => {
+    setDate(value.date);
+    setTime(value.time);
+    setSplit({ mode: value.mode, networks: value.networks });
+  };
+  const [media, setMedia, , mediaRestored] = useDraft<{ mediaUrl: string | null; mediaType: string | null }>(
+    `${draftKey}media`,
+    { mediaUrl: post.mediaUrl || null, mediaType: post.mediaType ?? null },
+  );
+  const restored =
+    editable &&
+    (contentRestored || variantsRestored || platformsRestored || dateRestored || timeRestored || mediaRestored || splitRestored);
+  // Closing on purpose gives the edits up
+  const close = () => {
+    clearDrafts(draftKey);
+    onClose();
+  };
   const [saving, setSaving] = useState(false);
   const confirm = useConfirm();
 
@@ -49,8 +77,9 @@ const PostEditModal = ({ post, onClose, onSaved, onDeleted }: PostEditModalProps
       toast.error(t("scheduler.errors.selectPlatform"));
       return;
     }
-    const scheduledFor = new Date(`${date}T${time}`);
-    if (status === "scheduled" && isPast(scheduledFor)) {
+    const entries = platforms.length > 1 ? schedulePayload(schedule, platforms) : null;
+    const scheduledFor = entries ? new Date(entries[0].scheduledFor) : new Date(`${date}T${time}`);
+    if (status === "scheduled" && scheduleDates(schedule, platforms).some(isPast)) {
       toast.error(t("calendar.errors.past"));
       return;
     }
@@ -67,7 +96,17 @@ const PostEditModal = ({ post, onClose, onSaved, onDeleted }: PostEditModalProps
         status,
         ...(mediaChanged && { mediaUrl: media.mediaUrl }),
       });
+      // Then each network gets its own post; if that fails, the edits are saved
+      // and the post stays whole
+      if (entries) {
+        const { data: posts } = await api.post(`/api/posts/${post._id}/split`, { schedule: entries });
+        toast.success(savedMessage);
+        clearDrafts(draftKey);
+        onSaved(posts[0], posts.slice(1));
+        return;
+      }
       toast.success(savedMessage);
+      clearDrafts(draftKey);
       onSaved(data);
     } catch (error) {
       toast.error(apiErrorMessage(error, t("common.unexpectedError")));
@@ -105,6 +144,7 @@ const PostEditModal = ({ post, onClose, onSaved, onDeleted }: PostEditModalProps
     try {
       await api.delete(`/api/posts/${post._id}`);
       toast.success(t("calendar.edit.deleted"));
+      clearDrafts(draftKey);
       onDeleted(post._id);
     } catch (error) {
       toast.error(apiErrorMessage(error, t("common.unexpectedError")));
@@ -130,7 +170,7 @@ const PostEditModal = ({ post, onClose, onSaved, onDeleted }: PostEditModalProps
           </h3>
           <button
             type="button"
-            onClick={onClose}
+            onClick={close}
             aria-label={t("common.close")}
             className="p-2 rounded-full hover:bg-slate-100 text-slate-500"
           >
@@ -142,6 +182,12 @@ const PostEditModal = ({ post, onClose, onSaved, onDeleted }: PostEditModalProps
           {post.status === "failed" && post.error && (
             <p className="p-3 rounded-lg bg-amber-50 border border-amber-100 text-amber-800">
               {t("calendar.edit.failedBecause", { error: post.error })}
+            </p>
+          )}
+
+          {restored && (
+            <p className="p-3 rounded-lg bg-brand-50 border border-brand-100 text-brand-700">
+              {t("calendar.edit.restored")}
             </p>
           )}
 
@@ -239,16 +285,12 @@ const PostEditModal = ({ post, onClose, onSaved, onDeleted }: PostEditModalProps
                 />
               </div>
 
-              <DateTimeField
+              <NetworkSchedule
                 idPrefix="edit"
-                label={t("dateField.when")}
-                date={date}
-                time={time}
+                platforms={platforms}
+                value={schedule}
+                onChange={setSchedule}
                 allowPast
-                onChange={(d, h) => {
-                  setDate(d);
-                  setTime(h);
-                }}
               />
             </>
           )}

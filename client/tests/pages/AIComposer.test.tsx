@@ -1,10 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { AxiosRequestConfig } from "axios";
 import { Route, useLocation } from "react-router-dom";
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import AIComposer from "../../src/pages/AIComposer";
 import api from "../../src/api/axios";
 import { logIn, renderAt } from "../render";
+import type { ScheduleEntry } from "../../src/utils/networkSchedule";
 
 vi.mock("../../src/api/axios", () => ({
   default: { get: vi.fn(), post: vi.fn(), patch: vi.fn(), delete: vi.fn(), defaults: { headers: { common: {} } } },
@@ -96,12 +98,15 @@ describe("AI composer, once a generation is scheduled", () => {
           : [
               {
                 ...generation,
-                post: {
-                  _id: "p1",
-                  content: "Texte relu par moi",
-                  status: "scheduled",
-                  scheduledFor: "2026-12-18T09:00:00",
-                },
+                posts: [
+                  {
+                    _id: "p1",
+                    content: "Texte relu par moi",
+                    platforms: ["linkedin"],
+                    status: "scheduled",
+                    scheduledFor: "2026-12-18T09:00:00",
+                  },
+                ],
               },
             ],
     }));
@@ -136,6 +141,151 @@ describe("AI composer, once a generation is scheduled", () => {
 
     expect(await screen.findByRole("link", { name: "Voir dans le calendrier" })).toBeInTheDocument();
     expect(vi.mocked(api.post).mock.calls[0][1]).toMatchObject({ generationId: "g1" });
+  });
+
+  it("lists each network's post when each has its own date", async () => {
+    vi.mocked(api.get).mockReset().mockImplementation(async (url: string) => ({
+      data:
+        url === "/api/usage"
+          ? usage(0)
+          : [
+              {
+                ...generation,
+                posts: [
+                  { _id: "p1", content: "L", platforms: ["linkedin"], status: "scheduled", scheduledFor: "2026-12-21T09:00:00" },
+                  { _id: "p2", content: "F", platforms: ["facebook"], status: "published", scheduledFor: "2026-12-22T12:30:00", publishedAt: "2026-12-22T12:30:00" },
+                ],
+              },
+            ],
+    }));
+    renderAt("/ai-composer", routes);
+
+    expect(await screen.findByText("Programmée sur 2 réseaux")).toBeInTheDocument();
+    const links = screen.getAllByRole("link", { name: /Voir dans le calendrier/ });
+    expect(links.map((l) => l.getAttribute("href"))).toEqual([
+      "/calendar?date=2026-12-21&post=p1",
+      "/calendar?date=2026-12-22&post=p2",
+    ]);
+    expect(screen.getByText("Programmé")).toBeInTheDocument();
+    expect(screen.getByText("Publié")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Programmer" })).not.toBeInTheDocument();
+  });
+
+  it("shows the text that will be published, not the first draft", async () => {
+    vi.mocked(api.get).mockReset().mockImplementation(async (url: string) => ({
+      data:
+        url === "/api/usage"
+          ? usage(0)
+          : [
+              {
+                ...generation,
+                posts: [
+                  { _id: "p1", content: "Texte relu", platforms: ["linkedin"], status: "scheduled", scheduledFor: "2026-12-21T09:00:00" },
+                  { _id: "p2", content: "Texte relu", platforms: ["facebook"], status: "scheduled", scheduledFor: "2026-12-22T09:00:00" },
+                ],
+              },
+            ],
+    }));
+    renderAt("/ai-composer", routes);
+    expect(await screen.findByText("Texte relu")).toBeInTheDocument();
+    expect(screen.queryByText("Texte d'origine de l'IA")).not.toBeInTheDocument();
+  });
+
+  it("starts each window with all networks together", async () => {
+    const second = { ...generation, _id: "g2", createdAt: "2026-12-16T10:00:00.000Z" };
+    vi.mocked(api.get).mockReset().mockImplementation(async (url: string) => ({
+      data: url === "/api/usage" ? usage(0) : url === "/api/accounts" ? CONNECTED : [generation, second],
+    }));
+    renderAt("/ai-composer", routes);
+
+    const [first, other] = await screen.findAllByRole("button", { name: "Programmer" });
+    await userEvent.click(first);
+    let dialog = screen.getByRole("dialog", { name: "Programmer la génération" });
+    await userEvent.click(within(dialog).getByRole("button", { name: "LinkedIn" }));
+    await userEvent.click(within(dialog).getByRole("button", { name: "Twitter / X" }));
+    await userEvent.click(within(dialog).getByRole("radio", { name: "Une date par réseau" }));
+    await userEvent.click(within(dialog).getByRole("button", { name: "Fermer" }));
+
+    await userEvent.click(other);
+    dialog = screen.getByRole("dialog", { name: "Programmer la génération" });
+    await userEvent.click(within(dialog).getByRole("button", { name: "LinkedIn" }));
+    await userEvent.click(within(dialog).getByRole("button", { name: "Twitter / X" }));
+    expect(within(dialog).getByRole("radio", { name: "Tous ensemble" })).toBeChecked();
+  });
+
+  it("keeps the dates chosen for a generation through a reload, until it is scheduled", async () => {
+    vi.mocked(api.get).mockReset().mockImplementation(async (url: string) => ({
+      data: url === "/api/usage" ? usage(0) : url === "/api/accounts" ? CONNECTED : [generation],
+    }));
+    vi.mocked(api.post).mockResolvedValue({
+      data: [
+        { _id: "p1", content: "L", platforms: ["linkedin"], status: "scheduled", scheduledFor: "2026-12-21T09:00:00" },
+        { _id: "p2", content: "T", platforms: ["twitter"], status: "scheduled", scheduledFor: "2026-12-21T18:00:00" },
+      ],
+    });
+    const open = async () => {
+      await userEvent.click(await screen.findByRole("button", { name: "Programmer" }));
+      return screen.getByRole("dialog", { name: "Programmer la génération" });
+    };
+
+    const first = renderAt("/ai-composer", routes);
+    let dialog = await open();
+    await userEvent.click(within(dialog).getByRole("button", { name: "LinkedIn" }));
+    await userEvent.click(within(dialog).getByRole("button", { name: "Twitter / X" }));
+    await userEvent.click(within(dialog).getByRole("radio", { name: "Une date par réseau" }));
+    const twitter = within(dialog).getByRole("group", { name: "Twitter / X" });
+    await userEvent.type(within(twitter).getByLabelText("Date"), "2026-12-21");
+    await userEvent.type(within(twitter).getByLabelText("Heure"), "18:00");
+    first.unmount();
+
+    const second = renderAt("/ai-composer", routes);
+    dialog = await open();
+    await userEvent.click(within(dialog).getByRole("button", { name: "LinkedIn" }));
+    await userEvent.click(within(dialog).getByRole("button", { name: "Twitter / X" }));
+    expect(within(dialog).getByRole("radio", { name: "Une date par réseau" })).toBeChecked();
+    const again = within(dialog).getByRole("group", { name: "Twitter / X" });
+    expect(within(again).getByLabelText("Date")).toHaveValue("2026-12-21");
+    expect(within(again).getByLabelText("Heure")).toHaveValue("18:00");
+
+    const linkedin = within(dialog).getByRole("group", { name: "LinkedIn" });
+    await userEvent.type(within(linkedin).getByLabelText("Date"), "2026-12-21");
+    await userEvent.type(within(linkedin).getByLabelText("Heure"), "09:00");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Programmer le post" }));
+    expect(await screen.findByText("Programmée sur 2 réseaux")).toBeInTheDocument();
+    second.unmount();
+
+    expect(Object.keys(localStorage).filter((k) => k.includes("composer.schedule"))).toEqual([]);
+  });
+
+  it("sends one date per network, then lists the posts made", async () => {
+    vi.mocked(api.get).mockReset().mockImplementation(async (url: string) => ({
+      data: url === "/api/usage" ? usage(0) : url === "/api/accounts" ? CONNECTED : [generation],
+    }));
+    vi.mocked(api.post).mockResolvedValue({
+      data: [
+        { _id: "p1", content: "L", platforms: ["linkedin"], status: "scheduled", scheduledFor: "2026-12-21T09:00:00" },
+        { _id: "p2", content: "T", platforms: ["twitter"], status: "scheduled", scheduledFor: "2026-12-21T18:00:00" },
+      ],
+    });
+    renderAt("/ai-composer", routes);
+
+    await userEvent.click(await screen.findByRole("button", { name: "Programmer" }));
+    const dialog = screen.getByRole("dialog", { name: "Programmer la génération" });
+    await userEvent.click(within(dialog).getByRole("button", { name: "LinkedIn" }));
+    await userEvent.click(within(dialog).getByRole("button", { name: "Twitter / X" }));
+    await userEvent.click(within(dialog).getByRole("radio", { name: "Une date par réseau" }));
+    for (const name of ["LinkedIn", "Twitter / X"]) {
+      const line = within(dialog).getByRole("group", { name });
+      await userEvent.type(within(line).getByLabelText("Date"), "2026-12-21");
+      await userEvent.type(within(line).getByLabelText("Heure"), name === "LinkedIn" ? "09:00" : "18:00");
+    }
+    await userEvent.click(within(dialog).getByRole("button", { name: "Programmer le post" }));
+
+    expect(await screen.findByText("Programmée sur 2 réseaux")).toBeInTheDocument();
+    const body = vi.mocked(api.post).mock.calls[0][1] as { scheduledFor?: string; schedule: ScheduleEntry[] };
+    expect(body.scheduledFor).toBeUndefined();
+    expect(body.schedule.map((e: ScheduleEntry) => e.platform)).toEqual(["linkedin", "twitter"]);
+    expect(new Date(body.schedule[1].scheduledFor).getHours()).toBe(18);
   });
 });
 
@@ -364,11 +514,111 @@ describe("AI composer, the image of a generation", () => {
     expect(screen.queryByRole("img", { name: "Image générée" })).not.toBeInTheDocument();
   });
 
+  it("keeps an image imported for one network, and sends it when scheduling", async () => {
+    const own = "https://res.cloudinary.com/c/image/upload/v1/social-scheduler/x.jpg";
+    vi.mocked(api.post).mockReset().mockImplementation(async (url: string) => ({
+      data: url === "/api/images/upload" ? { mediaUrl: own, mediaType: "image" } : [],
+    }));
+    renderAt("/ai-composer", routes);
+
+    await userEvent.click(await screen.findByRole("button", { name: "Programmer" }));
+    const dialog = screen.getByRole("dialog", { name: "Programmer la génération" });
+    await userEvent.click(within(dialog).getByRole("button", { name: "LinkedIn" }));
+    await userEvent.click(within(dialog).getByRole("button", { name: "Twitter / X" }));
+    await userEvent.upload(
+      within(dialog).getByLabelText("Changer l'image pour Twitter / X"),
+      new File(["png"], "x.png", { type: "image/png" }),
+    );
+    await waitFor(() =>
+      expect(api.patch).toHaveBeenCalledWith("/api/posts/generations/g1", { mediaByPlatform: { twitter: own } }),
+    );
+
+    await userEvent.type(within(dialog).getByLabelText("Date"), "2026-12-21");
+    await userEvent.type(within(dialog).getByLabelText("Heure"), "09:00");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Programmer le post" }));
+
+    await waitFor(() => expect(api.post).toHaveBeenCalledWith("/api/posts", expect.anything()));
+    const body = vi.mocked(api.post).mock.calls.find(([url]) => url === "/api/posts")![1] as { schedule: ScheduleEntry[] };
+    expect(body.schedule).toEqual([
+      { platform: "linkedin", scheduledFor: expect.any(String) },
+      { platform: "twitter", scheduledFor: expect.any(String), mediaUrl: own },
+    ]);
+  });
+
   it("opens in large from the history", async () => {
     renderAt("/ai-composer", routes);
 
     await userEvent.click(await screen.findByRole("button", { name: "Agrandir l'image" }));
 
     expect(screen.getByRole("dialog", { name: "Aperçu de l'image" })).toBeInTheDocument();
+  });
+});
+
+describe("AI composer, through a reload", () => {
+  const generation = { _id: "g1", prompt: "Café", content: "Texte d'origine", tone: "Professional", createdAt: "2026-12-17T10:00:00.000Z" };
+
+  beforeEach(() => {
+    logIn();
+    vi.mocked(api.get).mockReset().mockImplementation(async (url: string) => ({
+      data: url === "/api/usage" ? usage(0) : url === "/api/accounts" ? CONNECTED : [generation],
+    }));
+    vi.mocked(api.patch).mockReset().mockImplementation(async (_url: string, body?: unknown) => ({
+      data: { ...generation, ...(body as object) },
+    }));
+  });
+
+  it("gives back the idea typed before the reload", async () => {
+    const first = renderAt("/ai-composer", routes);
+    await userEvent.type(screen.getByRole("textbox", { name: "Que créons-nous aujourd'hui ?" }), "Mon idée");
+    first.unmount();
+
+    renderAt("/ai-composer", routes);
+    expect(screen.getByRole("textbox", { name: "Que créons-nous aujourd'hui ?" })).toHaveValue("Mon idée");
+  });
+
+  it("saves the edits of a generation while typing, without closing the window", async () => {
+    renderAt("/ai-composer", routes);
+    await userEvent.click(await screen.findByRole("button", { name: "Programmer" }));
+    const text = screen.getByDisplayValue("Texte d'origine");
+    await userEvent.type(text, " relu");
+
+    await waitFor(
+      () => expect(api.patch).toHaveBeenCalledWith("/api/posts/generations/g1", { content: "Texte d'origine relu", variants: {} }),
+      { timeout: 3000 },
+    );
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+  });
+});
+
+describe("AI composer, a long history", () => {
+  const page = (from: number, count: number) =>
+    Array.from({ length: count }, (_, i) => ({
+      _id: `g${from + i}`, prompt: "p", content: `Rédaction ${from + i}`, tone: "Professional", createdAt: "2026-12-17T10:00:00.000Z",
+    }));
+
+  beforeEach(() => {
+    logIn();
+    vi.mocked(api.get).mockReset().mockImplementation(async (url: string, config?: AxiosRequestConfig) => {
+      if (url === "/api/usage") return { data: usage(0) };
+      if (url === "/api/accounts") return { data: CONNECTED };
+      return {
+        data: config?.params?.before ? page(12, 3) : page(0, 12),
+        headers: { "x-total-count": "15" },
+      };
+    });
+  });
+
+  it("shows the total, then the next page on demand, until there is no more", async () => {
+    renderAt("/ai-composer", routes);
+
+    expect(await screen.findByText("Rédaction 11")).toBeInTheDocument();
+    expect(screen.getByText("15 au total")).toBeInTheDocument();
+    expect(screen.queryByText("Rédaction 12")).not.toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole("button", { name: "Afficher plus" }));
+
+    expect(await screen.findByText("Rédaction 14")).toBeInTheDocument();
+    expect(api.get).toHaveBeenCalledWith("/api/posts/generations", { params: { limit: 12, before: "g11" } });
+    expect(screen.queryByRole("button", { name: "Afficher plus" })).not.toBeInTheDocument();
   });
 });

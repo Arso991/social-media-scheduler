@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { campaignSlots, dayKey, monthGrid, moveToDay, timeKey } from "../../src/utils/calendar";
+import { campaignSlots, dayKey, monthGrid, moveToDay, networkSlots, timeKey } from "../../src/utils/calendar";
 
 describe("monthGrid", () => {
   it("covers whole weeks from Monday to Sunday", () => {
@@ -42,5 +42,20 @@ describe("campaignSlots", () => {
   it("posts every day with 7 per week", () => {
     expect(campaignSlots("2026-12-21", 1, 7, "18:00").map(dayKey)).toHaveLength(7);
     expect(new Set(campaignSlots("2026-12-21", 1, 7, "18:00").map(dayKey)).size).toBe(7);
+  });
+});
+
+describe("networkSlots", () => {
+  it("gives each network its day and hour, in local time", () => {
+    const slots = [new Date(2026, 11, 21, 9, 0), new Date(2026, 11, 31, 9, 0)];
+    const result = networkSlots(slots, {
+      linkedin: { offset: 0, time: "09:00" },
+      instagram: { offset: 1, time: "18:00" },
+    });
+    expect(result).toEqual([
+      { linkedin: new Date(2026, 11, 21, 9, 0).toISOString(), instagram: new Date(2026, 11, 22, 18, 0).toISOString() },
+      // The day after the 31st is in the next month
+      { linkedin: new Date(2026, 11, 31, 9, 0).toISOString(), instagram: new Date(2027, 0, 1, 18, 0).toISOString() },
+    ]);
   });
 });

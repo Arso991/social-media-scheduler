@@ -125,6 +125,27 @@ describe("Onboarding", () => {
     expect(await screen.findByText("Calendrier")).toBeInTheDocument();
   });
 
+  it("keeps the first post written through a reload, and forgets it once onboarding is over", async () => {
+    accounts = [{ _id: "a1", platform: "linkedin", handle: "Awa", status: "connected" }];
+    vi.mocked(api.post).mockImplementation(async (url: string) => ({
+      data: url === "/api/posts/generate" ? { _id: "g1", content: "Bienvenue chez nous !" } : {},
+    }));
+    logIn({ onboardingDone: false, business: { sector: "food" } });
+    const first = renderAt("/welcome?step=3", routes);
+    await userEvent.click(screen.getByRole("button", { name: "Rédiger avec Calenpost" }));
+    await screen.findByDisplayValue("Bienvenue chez nous !");
+    first.unmount();
+
+    renderAt("/welcome?step=3", routes);
+    expect(await screen.findByDisplayValue("Bienvenue chez nous !")).toBeInTheDocument();
+
+    await userEvent.click(await screen.findByRole("button", { name: /Programmer pour le/ }));
+    await waitFor(() => expect(api.patch).toHaveBeenCalledWith("/api/auth/me", { onboardingDone: true }));
+    await waitFor(() =>
+      expect(Object.keys(localStorage).filter((k) => k.startsWith("calenpost:draft:"))).toEqual([]),
+    );
+  });
+
   it("offers only the connected networks for the first post", async () => {
     accounts = [
       { _id: "a1", platform: "linkedin", handle: "Awa", status: "connected" },

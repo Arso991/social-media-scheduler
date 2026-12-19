@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Route } from "react-router-dom";
-import { screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import Campaigns from "../../src/pages/Campaigns";
 import CampaignDetail from "../../src/pages/CampaignDetail";
@@ -99,6 +99,55 @@ describe("Campaigns page", () => {
       platforms: ["linkedin"],
       slots: [local(17), local(19), local(21), local(24), local(26), local(28)],
     });
+  });
+
+  it("gives each network its own day and hour when asked", async () => {
+    vi.mocked(api.get).mockImplementation(async (url: string) => ({
+      data:
+        url === "/api/accounts"
+          ? [
+              { _id: "a1", platform: "linkedin", status: "connected" },
+              { _id: "a2", platform: "instagram", status: "connected" },
+            ]
+          : [],
+    }));
+    vi.mocked(api.post).mockResolvedValue({ data: { campaign, posts: [] } });
+    renderAt("/campaigns", routes);
+
+    await userEvent.type(screen.getByLabelText("Thème de la campagne"), "Wax");
+    await userEvent.click(await screen.findByRole("button", { name: "LinkedIn" }));
+    expect(screen.queryByLabelText("Une heure par réseau")).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Instagram" }));
+    await userEvent.click(screen.getByLabelText("Une heure par réseau"));
+
+    expect(screen.getByLabelText("Heure pour LinkedIn")).toHaveValue("09:00");
+    await userEvent.selectOptions(screen.getByLabelText("Jour pour Instagram"), "1");
+    fireEvent.change(screen.getByLabelText("Heure pour Instagram"), { target: { value: "18:00" } });
+    expect(screen.getByText("12 posts (6 créneaux sur 2 réseaux), du 17 décembre au 29 décembre")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: /Générer le plan/ }));
+
+    await waitFor(() => expect(api.post).toHaveBeenCalled());
+    const { slots } = vi.mocked(api.post).mock.calls[0][1] as { slots: Record<string, string>[] };
+    expect(slots).toHaveLength(6);
+    expect(slots[0]).toEqual({ linkedin: local(17), instagram: local(18, 18) });
+  });
+
+  it("gives back the theme typed before a reload, and forgets it once the campaign is made", async () => {
+    const first = renderAt("/campaigns", routes);
+    await userEvent.type(screen.getByLabelText("Thème de la campagne"), "Soldes d'hiver");
+    first.unmount();
+
+    const again = renderAt("/campaigns", routes);
+    expect(screen.getByLabelText("Thème de la campagne")).toHaveValue("Soldes d'hiver");
+
+    vi.mocked(api.post).mockResolvedValue({ data: { campaign, posts: [{}] } });
+    await userEvent.click(await screen.findByRole("button", { name: "LinkedIn" }));
+    await userEvent.click(screen.getByRole("button", { name: /Générer le plan/ }));
+    await waitFor(() => expect(api.post).toHaveBeenCalled());
+    again.unmount();
+
+    renderAt("/campaigns", routes);
+    expect(screen.getByLabelText("Thème de la campagne")).toHaveValue("");
   });
 
   it("does not send without a network", async () => {

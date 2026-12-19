@@ -54,11 +54,15 @@ export const deleteUserAndData = async (userId: Types.ObjectId | string) => {
   // 3. Media we stored on Cloudinary for this user
   const [posts, generations] = await Promise.all([
     Post.find({ user: user._id }).select("mediaUrl"),
-    Generation.find({ user: user._id }).select("mediaUrl"),
+    Generation.find({ user: user._id }).select("mediaUrl mediaByPlatform"),
   ]);
+  const urls = [
+    ...posts.map((p) => p.mediaUrl),
+    ...generations.flatMap((g) => [g.mediaUrl, ...(g.mediaByPlatform?.values() ?? [])]),
+  ];
   const byType = new Map<string, Set<string>>();
-  for (const doc of [...posts, ...generations]) {
-    const asset = assetFromUrl(doc.mediaUrl);
+  for (const url of urls) {
+    const asset = assetFromUrl(url);
     if (!asset) continue;
     if (!byType.has(asset.resourceType)) byType.set(asset.resourceType, new Set());
     byType.get(asset.resourceType)!.add(asset.publicId);

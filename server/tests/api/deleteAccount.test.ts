@@ -58,6 +58,7 @@ describe("DELETE /api/auth/me", () => {
       prompt: "p",
       content: "c",
       mediaUrl: media("ai-generations/b.png"),
+      mediaByPlatform: { facebook: media("social-scheduler/c.jpg") },
     });
     await ActivityLog.create({ user: user._id, actionType: "POST_PUBLISHED", description: "x" });
     await AIUsage.create({ user: user._id, day: "2026-12-17", text: 3 });
@@ -76,7 +77,7 @@ describe("DELETE /api/auth/me", () => {
     });
     expect(zernio.profiles.deleteProfile).toHaveBeenCalledWith({ path: { profileId: "prof-1" } });
     expect(cloudinary.api.delete_resources).toHaveBeenCalledWith(
-      ["social-scheduler/a", "ai-generations/b"],
+      ["social-scheduler/a", "ai-generations/b", "social-scheduler/c"],
       { resource_type: "image" },
     );
     expect(await User.exists({ _id: user._id })).toBeNull();

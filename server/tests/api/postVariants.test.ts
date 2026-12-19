@@ -158,7 +158,7 @@ describe("PATCH /api/posts/generations/:id", () => {
   it("refuses once the generation is scheduled: the post is edited instead", async () => {
     const { user, auth } = await createUser();
     const post = await createPost(user, { scheduledFor: tomorrow() });
-    const gen = await generation(user, { post: post._id });
+    const gen = await generation(user, { posts: [post._id] });
 
     const res = await request(app).patch(`/api/posts/generations/${gen._id}`).set("Authorization", auth)
       .send({ content: "x" });
@@ -185,11 +185,11 @@ describe("PATCH /api/posts/generations/:id", () => {
       variants: { linkedin: "Publié" },
       scheduledFor: tomorrow(),
     });
-    await generation(user, { post: post._id });
+    await generation(user, { posts: [post._id] });
 
     const res = await request(app).get("/api/posts/generations").set("Authorization", auth);
 
-    expect(res.body[0].post.variants).toEqual({ linkedin: "Publié" });
+    expect(res.body[0].posts[0].variants).toEqual({ linkedin: "Publié" });
   });
 });
 
@@ -227,7 +227,7 @@ describe("DELETE /api/posts/generations/:id", () => {
   it("deletes a generation whose post was deleted", async () => {
     const { user, auth } = await createUser();
     const post = await createPost(user, { scheduledFor: tomorrow() });
-    const gen = await generation(user, { post: post._id });
+    const gen = await generation(user, { posts: [post._id] });
     await Post.deleteOne({ _id: post._id });
 
     const res = await request(app).delete(`/api/posts/generations/${gen._id}`).set("Authorization", auth);
@@ -238,7 +238,7 @@ describe("DELETE /api/posts/generations/:id", () => {
   it("refuses once scheduled: the post is deleted instead", async () => {
     const { user, auth } = await createUser();
     const post = await createPost(user, { scheduledFor: tomorrow() });
-    const gen = await generation(user, { post: post._id });
+    const gen = await generation(user, { posts: [post._id] });
 
     const res = await request(app).delete(`/api/posts/generations/${gen._id}`).set("Authorization", auth);
 
@@ -256,5 +256,89 @@ describe("DELETE /api/posts/generations/:id", () => {
     expect(res.status).toBe(404);
     expect(await Generation.exists({ _id: gen._id })).not.toBeNull();
     expect((await request(app).delete("/api/posts/generations/nope").set("Authorization", otherAuth)).status).toBe(404);
+  });
+});
+
+describe("GET /api/posts/generations, by pages", () => {
+  it("sends the newest first, a page at a time, with the total", async () => {
+    const { user, auth } = await createUser();
+    for (let i = 0; i < 5; i++) await generation(user, { content: `G${i}` });
+    await generation((await createUser()).user, { content: "Pas à moi" });
+
+    const first = await request(app).get("/api/posts/generations?limit=2").set("Authorization", auth);
+    expect(first.body.map((g: any) => g.content)).toEqual(["G4", "G3"]);
+    expect(first.headers["x-total-count"]).toBe("5");
+
+    const next = await request(app)
+      .get(`/api/posts/generations?limit=2&before=${first.body[1]._id}`)
+      .set("Authorization", auth);
+    expect(next.body.map((g: any) => g.content)).toEqual(["G2", "G1"]);
+  });
+
+  it("sends 12 at most by default, 50 at most when asked, and ignores a bad cursor", async () => {
+    const { user, auth } = await createUser();
+    await Generation.insertMany(
+      Array.from({ length: 60 }, (_, i) => ({ user: user._id, prompt: "p", content: `G${i}` })),
+    );
+
+    expect((await request(app).get("/api/posts/generations").set("Authorization", auth)).body).toHaveLength(12);
+    expect((await request(app).get("/api/posts/generations?limit=500").set("Authorization", auth)).body).toHaveLength(50);
+    expect((await request(app).get("/api/posts/generations?before=nope").set("Authorization", auth)).body).toHaveLength(12);
+  });
+});
+
+describe("A generation's image for one network", () => {
+  const A = "https://res.cloudinary.com/test-cloud/image/upload/v1/social-scheduler/a.jpg";
+  const B = "https://res.cloudinary.com/test-cloud/image/upload/v1/social-scheduler/b.jpg";
+  const patch = (auth: string, id: unknown, body: Record<string, unknown>) =>
+    request(app).patch(`/api/posts/generations/${id}`).set("Authorization", auth).send(body);
+
+  beforeEach(() => {
+    process.env.CLOUDINARY_CLOUD_NAME = "test-cloud";
+    vi.spyOn(cloudinary.uploader, "destroy").mockResolvedValue({} as any);
+  });
+
+  it("keeps it, and frees the one it replaces or removes", async () => {
+    const { user, auth } = await createUser();
+    const gen = await generation(user);
+
+    const first = await patch(auth, gen._id, { mediaByPlatform: { facebook: A } });
+    expect(first.status).toBe(200);
+    expect(first.body.mediaByPlatform).toEqual({ facebook: A });
+
+    await patch(auth, gen._id, { mediaByPlatform: { facebook: B, linkedin: A } });
+    expect(cloudinary.uploader.destroy).not.toHaveBeenCalled();
+
+    const removed = await patch(auth, gen._id, { mediaByPlatform: { facebook: null } });
+    expect(removed.body.mediaByPlatform).toEqual({ linkedin: A });
+    expect(cloudinary.uploader.destroy).toHaveBeenCalledWith("social-scheduler/b", { resource_type: "image" });
+  });
+
+  it("does not free an image a post still uses", async () => {
+    const { user, auth } = await createUser();
+    await createPost(user, { mediaUrl: A, scheduledFor: tomorrow() });
+    const gen = await generation(user, { mediaByPlatform: { facebook: A } });
+
+    await patch(auth, gen._id, { mediaByPlatform: { facebook: null } });
+
+    expect(cloudinary.uploader.destroy).not.toHaveBeenCalled();
+  });
+
+  it("frees them when the generation is deleted", async () => {
+    const { user, auth } = await createUser();
+    const gen = await generation(user, { mediaByPlatform: { facebook: A } });
+
+    await request(app).delete(`/api/posts/generations/${gen._id}`).set("Authorization", auth).expect(204);
+
+    expect(cloudinary.uploader.destroy).toHaveBeenCalledWith("social-scheduler/a", { resource_type: "image" });
+  });
+
+  it("refuses an image from elsewhere or an unknown network", async () => {
+    const { user, auth } = await createUser();
+    const gen = await generation(user);
+
+    expect((await patch(auth, gen._id, { mediaByPlatform: { facebook: "https://example.com/a.jpg" } })).status).toBe(400);
+    expect((await patch(auth, gen._id, { mediaByPlatform: { myspace: A } })).status).toBe(400);
+    expect((await patch(auth, gen._id, { mediaByPlatform: "x" })).status).toBe(400);
   });
 });

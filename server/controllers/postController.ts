@@ -1,7 +1,7 @@
 import { Request, Response } from "express";
 import { cloudinary } from "../config/cloudinary.js";
 import { Generation } from "../models/Generation.js";
-import { isValidObjectId } from "mongoose";
+import { isValidObjectId, Types } from "mongoose";
 import { Post } from "../models/Post.js";
 import { assetFromUrl } from "../utils/cloudinaryAssets.js";
 import { AIUnavailableError, cleanTone, generateJSON } from "../services/ai/textModel.js";
@@ -11,6 +11,7 @@ import { QuotaExceededError, withQuota } from "../services/aiQuota.js";
 import { authorContext } from "../services/ai/businessContext.js";
 import { toEnglishImagePrompt } from "../services/ai/imagePrompt.js";
 import { cleanVariants, VARIANT_PLATFORMS, VariantsError } from "../services/variants.js";
+import { parseSchedule, ScheduleError } from "../services/postSchedule.js";
 
 // A client may only create or move posts between these two; the scheduler
 // owns every other status.
@@ -24,7 +25,22 @@ export const INSTAGRAM_NEEDS_IMAGE = "Instagram exige une image : ajoutez-en une
 const missingInstagramImage = (platforms: unknown, status: unknown, mediaUrl: unknown) =>
   status !== "draft" && Array.isArray(platforms) && platforms.includes("instagram") && !mediaUrl;
 
+const GENERATIONS_PAGE = 12;
+const MAX_GENERATIONS_PAGE = 50;
 const ALREADY_SCHEDULED = "Cette génération est déjà programmée";
+
+// Scheduled while one of the posts made from it still exists
+const isScheduled = async (generation: { posts?: unknown[] }): Promise<boolean> =>
+  Boolean(generation.posts?.length) && Boolean(await Post.exists({ _id: { $in: generation.posts } }));
+
+// Link posts to a generation unless another request linked some meanwhile:
+// the list must still be the one read (links to deleted posts included).
+const reservePosts = async (generation: any, ids: unknown[]): Promise<boolean> => {
+  const seen = generation.posts ?? [];
+  const unchanged = seen.length ? { posts: seen } : { $or: [{ posts: { $size: 0 } }, { posts: { $exists: false } }] };
+  const { modifiedCount } = await Generation.updateOne({ _id: generation._id, ...unchanged }, { $set: { posts: ids } });
+  return modifiedCount === 1;
+};
 
 // Platforms arrive as an array (JSON body) or, from a FormData, as a
 // stringified JSON array or a comma-separated string.
@@ -172,10 +188,20 @@ export const getGenerations = async (
   res: Response,
 ): Promise<void> => {
   try {
-    // With the post made from each one: null if it was deleted since
-    const generations = await Generation.find({ user: req.user._id })
-      .sort({ createdAt: -1 })
-      .populate("post", "content variants status scheduledFor publishedAt mediaUrl mediaType");
+    // A page at a time, newest first: `before` is the id of the last one shown
+    const asked = Number(req.query.limit);
+    const limit = Number.isInteger(asked) && asked > 0 ? Math.min(asked, MAX_GENERATIONS_PAGE) : GENERATIONS_PAGE;
+    const before = String(req.query.before ?? "");
+    const filter: Record<string, unknown> = { user: req.user._id };
+    const [generations, total] = await Promise.all([
+      // With the posts made from each one (those deleted since are left out)
+      Generation.find(isValidObjectId(before) ? { ...filter, _id: { $lt: before } } : filter)
+        .sort({ _id: -1 })
+        .limit(limit)
+        .populate("posts", "content variants platforms status scheduledFor publishedAt mediaUrl mediaType"),
+      Generation.countDocuments(filter),
+    ]);
+    res.set("X-Total-Count", String(total));
     res.json(generations);
   } catch (error: any) {
     res.status(500).json({ message: error?.message || "Server error" });
@@ -197,17 +223,37 @@ export const updateGeneration = async (
       return;
     }
     // Once scheduled, the post is what gets published: it is edited instead
-    if (generation.post && (await Post.exists({ _id: generation.post }))) {
+    if (await isScheduled(generation)) {
       res.status(409).json({ message: ALREADY_SCHEDULED });
       return;
     }
-    const { content, variants, mediaUrl } = req.body ?? {};
+    const { content, variants, mediaUrl, mediaByPlatform } = req.body ?? {};
     // Only media stored by us (stock copies, AI images, uploads), or null to remove it
     if (mediaUrl !== undefined && mediaUrl !== null && !assetFromUrl(mediaUrl)) {
       res.status(400).json({ message: "Image invalide" });
       return;
     }
-    const previousMedia = generation.mediaUrl;
+    // Per network: an image of ours, or null to go back to the common one
+    if (
+      mediaByPlatform !== undefined &&
+      (typeof mediaByPlatform !== "object" ||
+        mediaByPlatform === null ||
+        Array.isArray(mediaByPlatform) ||
+        Object.entries(mediaByPlatform).some(
+          ([platform, url]) =>
+            !(VARIANT_PLATFORMS as readonly string[]).includes(platform) || (url !== null && (typeof url !== "string" || !assetFromUrl(url))),
+        ))
+    ) {
+      res.status(400).json({ message: "Image invalide" });
+      return;
+    }
+    const previousMedia = [generation.mediaUrl, ...(generation.mediaByPlatform?.values() ?? [])];
+    if (mediaByPlatform) {
+      for (const [platform, url] of Object.entries(mediaByPlatform as Record<string, string | null>)) {
+        if (url) generation.set(`mediaByPlatform.${platform}`, url);
+        else generation.set(`mediaByPlatform.${platform}`, undefined);
+      }
+    }
     if (mediaUrl) {
       generation.mediaUrl = mediaUrl;
       generation.mediaType = assetFromUrl(mediaUrl)!.resourceType === "video" ? "video" : "image";
@@ -231,7 +277,8 @@ export const updateGeneration = async (
       generation.set("variants", cleanVariants(variants, networks));
     }
     await generation.save();
-    if (previousMedia && previousMedia !== generation.mediaUrl) await freeMediaIfUnused(previousMedia);
+    const kept = new Set([generation.mediaUrl, ...(generation.mediaByPlatform?.values() ?? [])]);
+    for (const url of new Set(previousMedia)) if (url && !kept.has(url)) await freeMediaIfUnused(url);
     res.json(generation);
   } catch (error: any) {
     const status = error instanceof VariantsError ? 400 : 500;
@@ -245,7 +292,9 @@ const freeMediaIfUnused = async (mediaUrl?: string | null): Promise<void> => {
   if (!asset) return;
   const [post, generation] = await Promise.all([
     Post.exists({ mediaUrl }),
-    Generation.exists({ mediaUrl }),
+    Generation.exists({
+      $or: [{ mediaUrl }, ...VARIANT_PLATFORMS.map((p) => ({ [`mediaByPlatform.${p}`]: mediaUrl }))],
+    }),
   ]);
   if (post || generation) return;
   cloudinary.uploader
@@ -268,12 +317,14 @@ export const deleteGeneration = async (
       return;
     }
     // Once scheduled, the post is what gets deleted
-    if (generation.post && (await Post.exists({ _id: generation.post }))) {
+    if (await isScheduled(generation)) {
       res.status(409).json({ message: ALREADY_SCHEDULED });
       return;
     }
     await generation.deleteOne();
-    await freeMediaIfUnused(generation.mediaUrl);
+    for (const url of new Set([generation.mediaUrl, ...(generation.mediaByPlatform?.values() ?? [])])) {
+      await freeMediaIfUnused(url);
+    }
     res.status(204).end();
   } catch (error: any) {
     res.status(500).json({ message: error?.message || "Server error" });
@@ -311,9 +362,14 @@ export const schedulePost = async (
   req: Request & { user?: any },
   res: Response,
 ): Promise<void> => {
+  // A file sent with a request that is then refused must not stay stored
+  let uploaded: string | undefined;
+  const freeUpload = () => freeMediaIfUnused(uploaded);
   try {
     const { content, platforms, scheduledFor, status, generationId } = req.body;
-    const parsedPlatforms = parsePlatforms(platforms);
+    // One date per network: one post per network, all created by this request
+    const schedule = parseSchedule(req.body.schedule);
+    const parsedPlatforms = schedule ? schedule.map((e) => e.platform) : parsePlatforms(platforms);
     const variants = cleanVariants(req.body.variants, Array.isArray(parsedPlatforms) ? parsedPlatforms : []);
     if (status !== undefined && !CLIENT_STATUSES.includes(status)) {
       res.status(400).json({ message: "Statut invalide" });
@@ -330,7 +386,7 @@ export const schedulePost = async (
         res.status(404).json({ message: "Génération introuvable" });
         return;
       }
-      if (generation.post && (await Post.exists({ _id: generation.post }))) {
+      if (await isScheduled(generation)) {
         res.status(409).json({ message: ALREADY_SCHEDULED });
         return;
       }
@@ -364,10 +420,49 @@ export const schedulePost = async (
       });
 
       mediaUrl = result.secure_url;
+      uploaded = mediaUrl;
       mediaType = result.resource_type === "image" ? "image" : "video";
     }
 
+    if (schedule) {
+      const typeOf = (url: string) => (assetFromUrl(url)?.resourceType === "video" ? "video" : "image");
+      const docs = schedule.map((entry) => {
+        const media = entry.mediaUrl ?? mediaUrl;
+        return {
+          _id: new Types.ObjectId(),
+          user: req.user._id,
+          content,
+          variants: variants[entry.platform] ? { [entry.platform]: variants[entry.platform] } : {},
+          platforms: [entry.platform],
+          mediaUrl: media,
+          mediaType: entry.mediaUrl ? typeOf(entry.mediaUrl) : mediaType,
+          scheduledFor: entry.scheduledFor,
+          status,
+        };
+      });
+      if (docs.some((d) => missingInstagramImage(d.platforms, status, d.mediaUrl))) {
+        await freeUpload();
+        res.status(400).json({ message: INSTAGRAM_NEEDS_IMAGE });
+        return;
+      }
+      // Checked before anything is written, so a refusal leaves nothing behind
+      await Promise.all(docs.map((d) => new Post(d).validate()));
+      const ids = docs.map((d) => d._id);
+      // Written first, then linked: of two requests at once, the one that
+      // links second takes its posts back (like the single post below)
+      const created = await Post.insertMany(docs);
+      if (generation && !(await reservePosts(generation, ids))) {
+        await Post.deleteMany({ _id: { $in: ids } });
+        await freeUpload();
+        res.status(409).json({ message: ALREADY_SCHEDULED });
+        return;
+      }
+      res.status(201).json(created);
+      return;
+    }
+
     if (missingInstagramImage(parsedPlatforms, status, mediaUrl)) {
+      await freeUpload();
       res.status(400).json({ message: INSTAGRAM_NEEDS_IMAGE });
       return;
     }
@@ -385,12 +480,9 @@ export const schedulePost = async (
 
     if (generation) {
       // Atomic: of two requests at once, only one links its post
-      const linked = await Generation.updateOne(
-        { _id: generation._id, post: generation.post ?? { $exists: false } },
-        { $set: { post: post._id } },
-      );
-      if (linked.modifiedCount === 0) {
+      if (!(await reservePosts(generation, [post._id]))) {
         await post.deleteOne();
+        await freeUpload();
         res.status(409).json({ message: ALREADY_SCHEDULED });
         return;
       }
@@ -398,8 +490,10 @@ export const schedulePost = async (
 
     res.status(201).json(post);
   } catch (error: any) {
+    await freeUpload().catch(() => {});
     // Invalid input (unknown platform, missing field…) is the client's error.
-    const status = error?.name === "ValidationError" || error instanceof VariantsError ? 400 : 500;
+    const status =
+      error?.name === "ValidationError" || error instanceof VariantsError || error instanceof ScheduleError ? 400 : 500;
     res.status(status).json({ message: error?.message || "Server error" });
   }
 };
@@ -507,11 +601,99 @@ export const deletePost = async (
     }
 
     // Its generation can be scheduled again
-    await Generation.updateMany({ post: post._id }, { $unset: { post: "" } });
+    await Generation.updateMany({ posts: post._id }, { $pull: { posts: post._id } });
 
     await freeMediaIfUnused(post.mediaUrl);
     res.status(204).end();
   } catch (error: any) {
     res.status(500).json({ message: error?.message || "Server error" });
+  }
+};
+
+// Give each network of a post not yet published its own post and date
+// POST /api/posts/:id/split  { schedule: [{ platform, scheduledFor, mediaUrl? }] }
+export const splitPost = async (req: Request & { user?: any }, res: Response): Promise<void> => {
+  try {
+    const existing = isValidObjectId(String(req.params.id))
+      ? await Post.findOne({ _id: String(req.params.id), user: req.user._id })
+      : null;
+    if (!existing) {
+      res.status(404).json({ message: "Post introuvable" });
+      return;
+    }
+    if (!EDITABLE_STATUSES.includes(existing.status as any)) {
+      res.status(409).json({ message: "Ce post est en cours de publication ou déjà publié : il ne peut plus être modifié" });
+      return;
+    }
+    const schedule = parseSchedule(req.body?.schedule) ?? [];
+    const current = [...existing.platforms].sort().join();
+    if (existing.platforms.length < 2 || schedule.map((e) => e.platform).sort().join() !== current) {
+      res.status(400).json({ message: "Indiquez une date pour chacun des réseaux du post" });
+      return;
+    }
+
+    const status = existing.status === "failed" ? "scheduled" : existing.status;
+    const variants = Object.fromEntries(existing.variants ?? []);
+    const versionOf = (platform: string) => (variants[platform] ? { [platform]: variants[platform] } : {});
+    const mediaOf = (entry: (typeof schedule)[number]) => entry.mediaUrl ?? existing.mediaUrl;
+    if (schedule.some((e) => missingInstagramImage([e.platform], status, mediaOf(e)))) {
+      res.status(400).json({ message: INSTAGRAM_NEEDS_IMAGE });
+      return;
+    }
+    const typeOf = (url?: string | null) =>
+      url === existing.mediaUrl ? existing.mediaType : assetFromUrl(url)?.resourceType === "video" ? "video" : "image";
+
+    const [first, ...others] = schedule;
+    const docs = others.map((entry) => ({
+      _id: new Types.ObjectId(),
+      user: req.user._id,
+      content: existing.content,
+      variants: versionOf(entry.platform),
+      platforms: [entry.platform],
+      mediaUrl: mediaOf(entry),
+      mediaType: typeOf(mediaOf(entry)),
+      scheduledFor: entry.scheduledFor,
+      status,
+      campaign: existing.campaign,
+      campaignPhase: existing.campaignPhase,
+    }));
+    await Promise.all(docs.map((d) => new Post(d).validate()));
+
+    // Atomic with the scheduler: if it claimed the post meanwhile, nothing changes
+    const firstMedia = mediaOf(first);
+    const post = await Post.findOneAndUpdate(
+      { _id: existing._id, status: { $in: EDITABLE_STATUSES } },
+      {
+        $set: {
+          platforms: [first.platform],
+          variants: versionOf(first.platform),
+          scheduledFor: first.scheduledFor,
+          status,
+          ...(firstMedia && { mediaUrl: firstMedia, mediaType: typeOf(firstMedia) }),
+        },
+        $unset: { error: "" },
+      },
+      { returnDocument: "after" },
+    );
+    if (!post) {
+      res.status(409).json({ message: "Ce post est en cours de publication ou déjà publié : il ne peut plus être modifié" });
+      return;
+    }
+    let created;
+    try {
+      created = await Post.insertMany(docs);
+    } catch (error) {
+      // Put the post back as it was: nothing is left half split
+      await Post.deleteMany({ _id: { $in: docs.map((d) => d._id) } });
+      // (only while it is still editable: never over the scheduler's claim)
+      await Post.replaceOne({ _id: existing._id, status: { $in: EDITABLE_STATUSES } }, existing.toObject());
+      throw error;
+    }
+    await Generation.updateMany({ posts: existing._id }, { $push: { posts: { $each: docs.map((d) => d._id) } } });
+    if (existing.mediaUrl && existing.mediaUrl !== post.mediaUrl) await freeMediaIfUnused(existing.mediaUrl);
+    res.json([post, ...created]);
+  } catch (error: any) {
+    const status = ["ValidationError", "CastError"].includes(error?.name) || error instanceof ScheduleError ? 400 : 500;
+    res.status(status).json({ message: error?.message || "Server error" });
   }
 };

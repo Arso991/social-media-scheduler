@@ -14,27 +14,35 @@ import { toast } from "react-hot-toast";
 import { useTranslation } from "react-i18next";
 import { formatDateTime } from "../i18n/format";
 import ImagePicker, { type PickedImage } from "../components/ImagePicker";
-import DateTimeField from "../components/DateTimeField";
+import NetworkSchedule from "../components/NetworkSchedule";
+import { emptySchedule, scheduleComplete, schedulePayload } from "../utils/networkSchedule";
 import { useAvailablePlatforms } from "../hooks/useAvailablePlatforms";
 import NoNetworkHint from "../components/NoNetworkHint";
+import { useDraft } from "../hooks/useDraft";
 
 const Scheduler = () => {
   const { t } = useTranslation();
   const [posts, setPosts] = useState<Post[]>([]);
-  const [content, setContent] = useState("");
+  // Kept through a reload or a lost connection, until the post is sent
+  const [content, setContent] = useDraft("scheduler.content", "");
   const [searchParams] = useSearchParams();
   // The calendar links here with ?date=YYYY-MM-DD
-  const [scheduledDate, setScheduledDate] = useState(() => {
-    const date = searchParams.get("date") ?? "";
-    return /^\d{4}-\d{2}-\d{2}$/.test(date) ? date : "";
-  });
-  const [scheduledTime, setScheduledTime] = useState("");
+  const param = searchParams.get("date") ?? "";
+  const linkedDate = /^\d{4}-\d{2}-\d{2}$/.test(param) ? param : "";
+  // All networks together, or each at its own date
+  const [when, setWhen, clearWhen] = useDraft("scheduler.schedule", emptySchedule(linkedDate));
+  // The day clicked in the calendar wins over a date kept from before
+  const [linkApplied, setLinkApplied] = useState(false);
+  if (!linkApplied) {
+    setLinkApplied(true);
+    if (linkedDate && when.date !== linkedDate) setWhen({ ...when, date: linkedDate });
+  }
   const [selectedPlatforms, setSelectedPlatforms] = useState<string[]>([]);
   // Only connected networks are offered
   const available = useAvailablePlatforms();
   const [mediaFile, setMediaFile] = useState<File | null>(null);
   // A free stock photo or AI image, already stored by the server
-  const [picked, setPicked] = useState<PickedImage | null>(null);
+  const [picked, setPicked] = useDraft<PickedImage | null>("scheduler.image", null);
   const [picking, setPicking] = useState(false);
   const [loading, setLoading] = useState(false);
   const [asDraft, setAsDraft] = useState(false);
@@ -75,7 +83,7 @@ const Scheduler = () => {
       return;
     }
 
-    if (!scheduledDate || !scheduledTime) {
+    if (!scheduleComplete(when, selectedPlatforms)) {
       toast.error(t("scheduler.errors.selectDateTime"));
       return;
     }
@@ -85,12 +93,11 @@ const Scheduler = () => {
       return;
     }
 
-    const scheduledFor = new Date(
-      `${scheduledDate}T${scheduledTime}`,
-    ).toISOString();
+    const schedule = schedulePayload(when, selectedPlatforms);
     const formData = new FormData();
     formData.append("content", content);
-    formData.append("scheduledFor", scheduledFor);
+    if (schedule) formData.append("schedule", JSON.stringify(schedule));
+    else formData.append("scheduledFor", new Date(`${when.date}T${when.time}`).toISOString());
     formData.append("status", asDraft ? "draft" : "scheduled");
     formData.append("platforms", JSON.stringify(selectedPlatforms));
     if (mediaFile) formData.append("media", mediaFile);
@@ -107,8 +114,7 @@ const Scheduler = () => {
       });
       toast.success(asDraft ? t("scheduler.draftSaved") : t("scheduler.success"));
       setContent("");
-      setScheduledDate("");
-      setScheduledTime("");
+      clearWhen();
       setSelectedPlatforms([]);
       setMediaFile(null);
       setPicked(null);
@@ -272,15 +278,11 @@ const Scheduler = () => {
               )}
             </div>
             {/* Date & Time */}
-            <DateTimeField
+            <NetworkSchedule
               idPrefix="scheduled"
-              label={t("dateField.when")}
-              date={scheduledDate}
-              time={scheduledTime}
-              onChange={(d, h) => {
-                setScheduledDate(d);
-                setScheduledTime(h);
-              }}
+              platforms={selectedPlatforms}
+              value={when}
+              onChange={setWhen}
             />
             <label className="flex items-center gap-2 text-sm text-slate-600">
               <input

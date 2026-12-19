@@ -16,6 +16,7 @@ import type { PickedImage } from "../components/ImagePicker";
 import type { Account } from "../types/types";
 import { addDays, startOfDay } from "../utils/calendar";
 import { formatDateTime } from "../i18n/format";
+import { useClearDrafts, useDraft } from "../hooks/useDraft";
 
 type Step = 1 | 2 | 3;
 const STEPS: Step[] = [1, 2, 3];
@@ -43,16 +44,18 @@ const Welcome = () => {
         ? 2
         : 1,
   );
-  const [business, setBusiness] = useState<Business>(user?.business ?? {});
+  // Kept through a reload, and while a network is being connected
+  const clearDrafts = useClearDrafts();
+  const [business, setBusiness] = useDraft<Business>("welcome.business", user?.business ?? {});
   const [accounts, setAccounts] = useState<Account[]>([]);
   const [busy, setBusy] = useState<string | null>(null);
 
   // Step 3
-  const [prompt, setPrompt] = useState(() => t("welcome.post.defaultPrompt"));
-  const [content, setContent] = useState("");
-  const [generationId, setGenerationId] = useState<string | null>(null);
-  const [suggestions, setSuggestions] = useState({ query: "", prompt: "" });
-  const [media, setMedia] = useState<PickedImage | null>(null);
+  const [prompt, setPrompt] = useDraft("welcome.prompt", t("welcome.post.defaultPrompt"));
+  const [content, setContent] = useDraft("welcome.content", "");
+  const [generationId, setGenerationId] = useDraft<string | null>("welcome.generationId", null);
+  const [suggestions, setSuggestions] = useDraft("welcome.suggestions", { query: "", prompt: "" });
+  const [media, setMedia] = useDraft<PickedImage | null>("welcome.media", null);
   const [platforms, setPlatforms] = useState<string[] | null>(null);
   const [usageKey, setUsageKey] = useState(0);
   const usage = useAIUsage(usageKey);
@@ -83,6 +86,7 @@ const Welcome = () => {
     setBusy("finish");
     try {
       const { data } = await api.patch("/api/auth/me", { onboardingDone: true });
+      clearDrafts("welcome.");
       updateUser(data);
       if (message) toast.success(message);
       navigate(message ? "/calendar" : "/dashboard", { replace: true });

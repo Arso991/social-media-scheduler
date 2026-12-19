@@ -3,17 +3,19 @@ import { PLATFORMS, TONES } from "../assets/assets";
 import TonePicker from "../components/TonePicker";
 import MediaField from "../components/MediaField";
 import AIQuota from "../components/AIQuota";
-import DateTimeField from "../components/DateTimeField";
+import NetworkSchedule from "../components/NetworkSchedule";
+import { emptySchedule, scheduleComplete, schedulePayload, type ScheduleValue } from "../utils/networkSchedule";
 import VariantEditor, { type VariantValue } from "../components/VariantEditor";
 import ImagePreview from "../components/ImagePreview";
 import type { PickedImage } from "../components/ImagePicker";
 import { isExhausted, useAIUsage } from "../hooks/useAIUsage";
-import type { Post } from "../types/types";
+import type { Post, PostSummary } from "../types/types";
 import { useAvailablePlatforms } from "../hooks/useAvailablePlatforms";
 import NoNetworkHint from "../components/NoNetworkHint";
 import { sameVariants } from "../utils/variants";
 import {
   ArrowRightIcon,
+  CalendarDaysIcon,
   HistoryIcon,
   Loader2Icon,
   TimerIcon,
@@ -24,11 +26,15 @@ import {
 import api from "../api/axios";
 import { toast } from "react-hot-toast";
 import { useTranslation } from "react-i18next";
-import { formatDateTime } from "../i18n/format";
+import { formatDateTime, formatShortDateTime } from "../i18n/format";
 import { Link, useSearchParams } from "react-router-dom";
 import { dayKey } from "../utils/calendar";
 import { STATUS_STYLES } from "../utils/postStatus";
 import { useConfirm } from "../context/ConfirmContext";
+import { useClearDrafts, useDraft } from "../hooks/useDraft";
+
+const GENERATIONS_PAGE = 12;
+const AUTOSAVE_MS = 1200;
 
 const draftChanged = (gen: Post, draft: VariantValue) =>
   draft.content !== gen.content || !sameVariants(draft.variants, gen.variants);
@@ -39,11 +45,14 @@ const AIComposer = () => {
   const confirm = useConfirm();
   // "Refaire dans ce style" (statistics) opens the page with an idea and a tone
   const [searchParams, setSearchParams] = useSearchParams();
-  const [prompt, setPrompt] = useState(() => searchParams.get("idea") ?? "");
+  // What is typed is kept through a reload or a lost connection
+  const [prompt, setPrompt] = useDraft("composer.prompt", "");
   const [tone, setTone] = useState(() => searchParams.get("tone") || TONES[0]);
   // The idea and tone of a link are read once: a refresh must not bring them back
   useEffect(() => {
     if (!searchParams.has("idea") && !searchParams.has("tone")) return;
+    const idea = searchParams.get("idea");
+    if (idea) setPrompt(idea);
     setSearchParams(
       (params) => {
         params.delete("idea");
@@ -52,7 +61,7 @@ const AIComposer = () => {
       },
       { replace: true },
     );
-  }, [searchParams, setSearchParams]);
+  }, [searchParams, setSearchParams, setPrompt]);
   const [generateImage, setGenerateImage] = useState(true);
   const [loading, setLoading] = useState(false);
   const [generations, setGenerations] = useState<Post[]>([]);
@@ -69,31 +78,52 @@ const AIComposer = () => {
   // The texts as edited in the scheduling window
   const [draft, setDraft] = useState<VariantValue>({ content: "", variants: {} });
   const [selectedPlatforms, setSelectedPlatforms] = useState<string[]>([]);
-  const [scheduledDate, setScheduledDate] = useState("");
-  const [scheduledTime, setScheduledTime] = useState("");
+  // All networks together, or each at its own date
+  // Kept per generation through a reload, until it is scheduled
+  const [when, setWhen] = useDraft<ScheduleValue>(
+    `composer.schedule.${activeGeneration?._id ?? "none"}`,
+    emptySchedule(),
+  );
+  const clearDrafts = useClearDrafts();
   const [scheduling, setScheduling] = useState(false);
   const [usageKey, setUsageKey] = useState(0);
   const usage = useAIUsage(usageKey);
   const noMoreText = isExhausted(usage, "text");
 
-  useEffect(() => {
-    const fetchGenerations = async () => {
-      try {
-        const { data } = await api.get("/api/posts/generations");
-        setGenerations(data);
-      } catch (error) {
-        const loginError = error as {
-          response?: { data?: { message?: string } };
-          message?: string;
-        };
-        toast.error(
-          loginError.response?.data?.message || loginError.message || "",
-        );
-      }
-    };
+  // The history, a page at a time: the newest first
+  const [total, setTotal] = useState<number | null>(null);
+  const [hasMore, setHasMore] = useState(false);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const fetchGenerations = async (before?: string) => {
+    try {
+      const { data, headers } = await api.get("/api/posts/generations", {
+        params: before ? { limit: GENERATIONS_PAGE, before } : { limit: GENERATIONS_PAGE },
+      });
+      const page: Post[] = Array.isArray(data) ? data : [];
+      setGenerations((list) => (before ? [...list, ...page.filter((g) => !list.some((x) => x._id === g._id))] : page));
+      setHasMore(page.length === GENERATIONS_PAGE);
+      const count = Number(headers?.["x-total-count"]);
+      setTotal(Number.isFinite(count) && headers?.["x-total-count"] !== undefined ? count : null);
+    } catch (error) {
+      const loginError = error as {
+        response?: { data?: { message?: string } };
+        message?: string;
+      };
+      toast.error(
+        loginError.response?.data?.message || loginError.message || "",
+      );
+    }
+  };
 
-    fetchGenerations();
+  useEffect(() => {
+    (async () => await fetchGenerations())();
   }, []);
+
+  const showMore = async () => {
+    setLoadingMore(true);
+    await fetchGenerations(generations[generations.length - 1]?._id);
+    setLoadingMore(false);
+  };
 
   const toggleNetwork = (id: string) =>
     setNetworks(chosenNetworks.includes(id) ? chosenNetworks.filter((x) => x !== id) : [...chosenNetworks, id]);
@@ -119,6 +149,24 @@ const AIComposer = () => {
     [],
   );
 
+  // The edits are saved a moment after typing stops, so a reload or a lost
+  // connection loses nothing: the window can stay open
+  useEffect(() => {
+    const gen = activeGeneration;
+    if (!gen || !draftChanged(gen, draft)) return;
+    const timer = setTimeout(async () => {
+      try {
+        const { data } = await api.patch(`/api/posts/generations/${gen._id}`, draft);
+        const saved = { content: data?.content ?? draft.content, variants: data?.variants ?? draft.variants };
+        setActiveGeneration((current) => (current?._id === gen._id ? { ...current, ...saved } : current));
+        setGenerations((list) => list.map((g) => (g._id === gen._id ? { ...g, ...saved } : g)));
+      } catch {
+        // Tried again at the next change, and when the window is closed
+      }
+    }, AUTOSAVE_MS);
+    return () => clearTimeout(timer);
+  }, [activeGeneration, draft]);
+
   // Closing keeps the edits in the generation, for next time
   const closeGeneration = async () => {
     const gen = activeGeneration;
@@ -127,7 +175,7 @@ const AIComposer = () => {
     if (!gen || !draftChanged(gen, draft)) return;
     try {
       const { data } = await api.patch(`/api/posts/generations/${gen._id}`, draft);
-      setGenerations((list) => list.map((g) => (g._id === gen._id ? { ...g, ...data, post: g.post } : g)));
+      setGenerations((list) => list.map((g) => (g._id === gen._id ? { ...g, ...data, posts: g.posts } : g)));
     } catch (error) {
       const saveError = error as { response?: { data?: { message?: string } } };
       toast.error(saveError.response?.data?.message || t("composer.errors.saveFailed"));
@@ -151,6 +199,28 @@ const AIComposer = () => {
     }
   };
 
+  // An image imported for one network replaces the common one there only;
+  // kept on the generation at once, like the common image
+  const changeNetworkImage = async (platform: string, mediaUrl: string | null) => {
+    const gen = activeGeneration;
+    if (!gen) return;
+    const keep = (g: Post) => {
+      if (g._id !== gen._id) return g;
+      const images = { ...(g.mediaByPlatform ?? {}) };
+      if (mediaUrl) images[platform] = mediaUrl;
+      else delete images[platform];
+      return { ...g, mediaByPlatform: images };
+    };
+    setActiveGeneration((current) => (current ? keep(current) : current));
+    setGenerations((list) => list.map(keep));
+    try {
+      await api.patch(`/api/posts/generations/${gen._id}`, { mediaByPlatform: { [platform]: mediaUrl } });
+    } catch (error) {
+      const saveError = error as { response?: { data?: { message?: string } } };
+      toast.error(saveError.response?.data?.message || t("composer.errors.saveFailed"));
+    }
+  };
+
   // A text never scheduled can be thrown away; a scheduled one is deleted as a post
   const deleteGeneration = async (gen: Post) => {
     const ok = await confirm({
@@ -162,7 +232,9 @@ const AIComposer = () => {
     if (!ok) return;
     try {
       await api.delete(`/api/posts/generations/${gen._id}`);
+      clearDrafts(`composer.schedule.${gen._id}`);
       setGenerations((list) => list.filter((g) => g._id !== gen._id));
+      setTotal((n) => (n === null ? n : Math.max(0, n - 1)));
       toast.success(t("composer.deleted"));
     } catch (error) {
       const deleteError = error as { response?: { data?: { message?: string } } };
@@ -190,6 +262,7 @@ const AIComposer = () => {
         platforms: chosenNetworks,
       });
       setGenerations([data, ...generations]);
+      setTotal((n) => (n === null ? n : n + 1));
       openGeneration(data);
       toast.success(t("composer.generated"));
       if (data.imageError) toast.error(data.imageError, { duration: 6000 });
@@ -215,18 +288,16 @@ const AIComposer = () => {
       return;
     }
 
-    if (!scheduledDate || !scheduledTime) {
+    if (!scheduleComplete(when, selectedPlatforms)) {
       toast.error(t("scheduler.errors.selectDateTime"));
       return;
     }
 
-    const scheduledFor = new Date(
-      `${scheduledDate}T${scheduledTime}`,
-    ).toISOString();
+    const schedule = schedulePayload(when, selectedPlatforms, activeGeneration.mediaByPlatform);
     setScheduling(true);
 
     try {
-      const { data: post } = await api.post("/api/posts", {
+      const { data } = await api.post("/api/posts", {
         generationId: activeGeneration._id,
         content: draft.content,
         // Each network gets the text shown in its tab
@@ -236,17 +307,20 @@ const AIComposer = () => {
         mediaUrl: activeGeneration.mediaUrl || undefined,
         mediaType: activeGeneration.mediaUrl ? activeGeneration.mediaType : undefined,
         platforms: selectedPlatforms,
-        scheduledFor,
+        ...(schedule
+          ? { schedule }
+          : { scheduledFor: new Date(`${when.date}T${when.time}`).toISOString() }),
         status: "scheduled",
       });
+      // One post, or one per network
+      const posts: PostSummary[] = Array.isArray(data) ? data : [data];
       toast.success(t("composer.scheduled"));
       setGenerations((list) =>
-        list.map((gen) => (gen._id === activeGeneration._id ? { ...gen, post } : gen)),
+        list.map((gen) => (gen._id === activeGeneration._id ? { ...gen, posts } : gen)),
       );
       setActiveGeneration(null);
       setSelectedPlatforms([]);
-      setScheduledDate("");
-      setScheduledTime("");
+      clearDrafts(`composer.schedule.${activeGeneration._id}`);
     } catch (error) {
       const loginError = error as {
         response?: { data?: { message?: string } };
@@ -267,16 +341,16 @@ const AIComposer = () => {
         <h1 className="text-3xl text-slate-700 tracking-tight">
           {t("composer.title")}
         </h1>
-        <div className="relative group mt-12">
+        {/* The buttons sit under the text, never over its last lines */}
+        <div className="mt-12 bg-white border border-slate-300 rounded-xl focus-within:border-slate-400 transition text-left">
           <textarea
             aria-label={t("composer.title")}
-            className="w-full p-6 bg-white border border-slate-300 rounded-xl text-slate-900 placeholder-slate-400 outline-none
-          focus:border-slate-400 transition resize-none h-40"
+            className="block w-full px-6 pt-6 pb-2 bg-transparent rounded-t-xl text-slate-900 placeholder-slate-400 outline-none resize-none h-40"
             placeholder={t("composer.placeholder")}
             value={prompt}
             onChange={(e) => setPrompt(e.target.value)}
           />
-          <div className="absolute bottom-4 right-2.5 flex items-center gap-3 text-sm">
+          <div className="flex flex-wrap items-center justify-end gap-3 px-2.5 pb-2.5 text-sm">
             <button
               onClick={() => setGenerateImage(!generateImage)}
               aria-pressed={generateImage}
@@ -362,15 +436,19 @@ const AIComposer = () => {
             <HistoryIcon className="size-5" />
             <h2 className="text-xl">{t("composer.recent")}</h2>
           </div>
-          <span>{t("composer.total", { count: generations.length })}</span>
+          <span>{t("composer.total", { count: total ?? generations.length })}</span>
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
           {generations.map((gen) => {
-            // Once scheduled, the card shows the post as it will be published
-            const post = gen.post;
-            const shown = post ?? gen;
-            const when = post && (post.status === "published" ? post.publishedAt : post.scheduledFor);
+            // Once scheduled, the card shows the post as it will be published;
+            // split by network, it lists each network's post
+            const posts = gen.posts ?? [];
+            const post = posts.length === 1 ? posts[0] : null;
+            // Split by network, the posts share the text and image that go out
+            const shown = post ?? (posts[0] ? { ...gen, content: posts[0].content, mediaUrl: posts[0].mediaUrl, mediaType: posts[0].mediaType } : gen);
+            const whenOf = (p: PostSummary) => (p.status === "published" ? p.publishedAt : p.scheduledFor);
+            const when = post && whenOf(post);
             return (
             <div
               key={gen._id}
@@ -417,7 +495,34 @@ const AIComposer = () => {
                   </button>
                 )}
 
-                {post ? (
+                {posts.length > 1 ? (
+                  <div className="space-y-2 pt-2">
+                    <p className="text-xs text-slate-500">{t("composer.scheduledOn", { count: posts.length })}</p>
+                    <ul className="space-y-1.5">
+                      {posts.map((p) => {
+                        const network = PLATFORMS.find((n) => n.id === p.platforms?.[0]);
+                        const at = whenOf(p);
+                        return (
+                          <li key={p._id} className="flex items-center gap-2 text-xs text-slate-500">
+                            {network && <network.icon role="img" aria-label={network.name} className="size-3.5 shrink-0 text-slate-500" />}
+                            <span className={`px-2 py-0.5 rounded-full border ${STATUS_STYLES[p.status ?? ""] ?? ""}`}>
+                              {t(`calendar.status.${p.status}`, { defaultValue: p.status ?? "" })}
+                            </span>
+                            {at && <span className="tabular-nums truncate">{formatShortDateTime(at)}</span>}
+                            <Link
+                              to={`/calendar?date=${at ? dayKey(new Date(at)) : ""}&post=${p._id}`}
+                              aria-label={t("composer.seeNetworkInCalendar", { network: network?.name ?? "" })}
+                              title={t("composer.seeInCalendar")}
+                              className="ml-auto p-1.5 rounded-md text-slate-500 hover:bg-slate-100 hover:text-slate-700"
+                            >
+                              <CalendarDaysIcon className="size-3.5" aria-hidden />
+                            </Link>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  </div>
+                ) : post ? (
                   <div className="space-y-2 pt-2">
                     <p className="flex flex-wrap items-center gap-2 text-xs text-slate-500">
                       <span className={`px-2 py-0.5 rounded-full border ${STATUS_STYLES[post.status ?? ""] ?? ""}`}>
@@ -466,6 +571,20 @@ const AIComposer = () => {
             </div>
           )}
         </div>
+
+        {hasMore && (
+          <div className="flex justify-center">
+            <button
+              type="button"
+              onClick={showMore}
+              disabled={loadingMore}
+              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-sm text-slate-700 disabled:opacity-60"
+            >
+              {loadingMore && <Loader2Icon className="size-4 animate-spin" aria-hidden />}
+              {t("composer.showMore")}
+            </button>
+          </div>
+        )}
       </div>
       {/* Scheduler Modal */}
       {preview && <ImagePreview src={preview} onClose={() => setPreview(null)} />}
@@ -556,15 +675,14 @@ const AIComposer = () => {
                   </div>
                 </div>
 
-                <DateTimeField
+                <NetworkSchedule
                   idPrefix="compose"
-                  label={t("dateField.when")}
-                  date={scheduledDate}
-                  time={scheduledTime}
-                  onChange={(d, h) => {
-                    setScheduledDate(d);
-                    setScheduledTime(h);
-                  }}
+                  platforms={selectedPlatforms}
+                  value={when}
+                  onChange={setWhen}
+                  images={activeGeneration.mediaByPlatform}
+                  onImageChange={changeNetworkImage}
+                  commonImage={activeGeneration.mediaUrl || null}
                 />
               </div>
 

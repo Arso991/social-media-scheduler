@@ -32,3 +32,18 @@ describe("MediaField preview", () => {
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 });
+
+describe("MediaField import", () => {
+  it("sends a file of the user's and uses the image it gives back", async () => {
+    const { default: api } = await import("../../src/api/axios");
+    const stored = "https://res.cloudinary.com/c/image/upload/v1/social-scheduler/mine.jpg";
+    vi.spyOn(api, "post").mockResolvedValue({ data: { mediaUrl: stored, mediaType: "image" } });
+    const onChange = vi.fn();
+    render(<MediaField mediaUrl={null} onChange={onChange} />);
+
+    await userEvent.upload(screen.getByLabelText("Importer une image"), new File(["png"], "a.png", { type: "image/png" }));
+
+    await vi.waitFor(() => expect(onChange).toHaveBeenCalledWith({ mediaUrl: stored, mediaType: "image" }));
+    expect(api.post).toHaveBeenCalledWith("/api/images/upload", expect.any(FormData), expect.anything());
+  });
+});
