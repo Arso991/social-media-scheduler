@@ -3,7 +3,6 @@ import request from "supertest";
 import app from "../../app.js";
 import { Account } from "../../models/Account.js";
 import {
-  NoInstagramAccountError,
   exchangeInstagramCode,
   getInstagramAuthUrl,
   getInstagramProfile,
@@ -30,9 +29,8 @@ const back = (res: request.Response) => {
 };
 
 beforeEach(() => {
-  process.env.FACEBOOK_APP_ID = "meta-app";
-  process.env.FACEBOOK_APP_SECRET = "meta-secret";
-  process.env.INSTAGRAM_CONFIG_ID = "ig-config";
+  process.env.INSTAGRAM_APP_ID = "ig-app";
+  process.env.INSTAGRAM_APP_SECRET = "ig-secret";
   process.env.INSTAGRAM_REDIRECT_URI = "http://api.test/api/oauth/instagram/callback";
   vi.mocked(exchangeInstagramCode).mockReset().mockResolvedValue({ accessToken: "ig-token", expiresAt: IN_60_DAYS });
   vi.mocked(getInstagramProfile).mockReset().mockResolvedValue({
@@ -51,7 +49,7 @@ describe("GET /api/oauth/instagram/url", () => {
       .set("Origin", "http://app.test");
 
     expect(res.status).toBe(200);
-    expect(res.body.url).toMatch(/^https:\/\/www\.facebook\.com\/v[\d.]+\/dialog\/oauth\?.*config_id=ig-config/);
+    expect(res.body.url).toMatch(/^https:\/\/www\.instagram\.com\/oauth\/authorize\?.*client_id=ig-app/);
   });
 });
 
@@ -107,25 +105,29 @@ describe("GET /api/oauth/instagram/callback", () => {
     expect(await Account.countDocuments({ user: user._id })).toBe(0);
   });
 
-  it("explains when no professional account was shared", async () => {
+  it("asks to switch to a professional account when Instagram refuses a personal one", async () => {
     const { user } = await createUser();
-    vi.mocked(getInstagramProfile).mockRejectedValue(new NoInstagramAccountError("none"));
+    vi.mocked(getInstagramProfile).mockRejectedValue(
+      Object.assign(new Error("Request failed with status code 400"), {
+        response: { status: 400, data: { error: { message: "Unsupported request", code: 100 } } },
+      }),
+    );
 
     const params = back(
       await request(app).get("/api/oauth/instagram/callback").query({ code: "c", state: stateFor(String(user._id)) }),
     );
-    expect(params.get("error")).toMatch(/^Aucun compte Instagram professionnel/);
+    expect(params.get("error")).toMatch(/comptes professionnels \(Entreprise ou Créateur\)/);
+    expect(await Account.countDocuments({ user: user._id })).toBe(0);
   });
 
-  it("keeps no expiry for a token that never expires", async () => {
+  it("says the connection failed, not to change the account type, when Instagram cannot be reached", async () => {
     const { user } = await createUser();
-    vi.mocked(exchangeInstagramCode).mockResolvedValue({ accessToken: "suat", expiresAt: undefined });
+    vi.mocked(getInstagramProfile).mockRejectedValue(Object.assign(new Error("timeout"), { code: "ECONNABORTED" }));
 
-    await request(app).get("/api/oauth/instagram/callback").query({ code: "c", state: stateFor(String(user._id)) });
-
-    const saved = await Account.findOne({ user: user._id });
-    expect(saved?.status).toBe("connected");
-    expect(saved?.tokenExpiresAt).toBeUndefined();
+    const params = back(
+      await request(app).get("/api/oauth/instagram/callback").query({ code: "c", state: stateFor(String(user._id)) }),
+    );
+    expect(params.get("error")).toBe("La connexion à Instagram a échoué, réessayez");
   });
 
   it("answers 400 to a forged state", async () => {

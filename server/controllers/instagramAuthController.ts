@@ -1,7 +1,6 @@
 import { Request, Response } from "express";
 import { Account } from "../models/Account.js";
 import {
-  NoInstagramAccountError,
   exchangeInstagramCode,
   getInstagramProfile,
   verifyInstagramState,
@@ -32,7 +31,21 @@ export const instagramCallback = async (req: Request, res: Response): Promise<vo
 
   try {
     const { accessToken, expiresAt } = await exchangeInstagramCode(code);
-    const profile = await getInstagramProfile(accessToken);
+    let profile;
+    try {
+      profile = await getInstagramProfile(accessToken);
+    } catch (err: any) {
+      console.error("Instagram profile error:", err?.response?.data?.error?.message || err?.message);
+      // Instagram answering a refusal (4xx): Instagram Login only gives
+      // access to professional accounts. Anything else is a passing failure.
+      const status = err?.response?.status;
+      if (!(status >= 400 && status < 500)) throw err;
+      back({
+        error:
+          "Connexion refusée par Instagram. Seuls les comptes professionnels (Entreprise ou Créateur) peuvent être connectés",
+      });
+      return;
+    }
 
     // One Instagram account per user in the beta (one business each)
     await Account.deleteMany({
@@ -48,22 +61,15 @@ export const instagramCallback = async (req: Request, res: Response): Promise<vo
         avatarUrl: profile.picture,
         accessToken: encryptToken(accessToken),
         status: "connected",
-        // System user tokens set to never expire come without an expiry
-        ...(expiresAt ? { tokenExpiresAt: expiresAt } : { $unset: { tokenExpiresAt: "" } }),
+        // 60 days, renewed by services/instagramTokens.ts
+        tokenExpiresAt: expiresAt,
       },
       { upsert: true },
     );
 
     back({ connected: "instagram", username: profile.username, sync: "false" });
   } catch (err: any) {
-    if (err instanceof NoInstagramAccountError) {
-      back({
-        error:
-          "Aucun compte Instagram professionnel partagé. Passez votre compte en professionnel, puis choisissez-le lors de la connexion",
-      });
-      return;
-    }
-    console.error("Instagram callback error:", err?.response?.data || err?.message);
+    console.error("Instagram callback error:", err?.response?.data?.error?.message || err?.message);
     back({ error: "La connexion à Instagram a échoué, réessayez" });
   }
 };
