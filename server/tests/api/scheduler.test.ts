@@ -7,7 +7,6 @@ import { Post } from "../../models/Post.js";
 import { Account } from "../../models/Account.js";
 import { ActivityLog } from "../../models/ActivityLog.js";
 import { FacebookAuthError, publishToFacebook } from "../../services/providers/facebook.js";
-import { renewInstagramTokensDaily } from "../../services/instagramTokens.js";
 import {
   createDirectFacebookAccount,
   createDirectInstagramAccount,
@@ -33,8 +32,6 @@ vi.mock("../../services/providers/instagram.js", async (importOriginal) => ({
   publishToInstagram: vi.fn(),
 }));
 
-vi.mock("../../services/instagramTokens.js", () => ({ renewInstagramTokensDaily: vi.fn() }));
-
 const zernioPublish = vi.mocked(publishWithZernio);
 const facebookPublish = vi.mocked(publishToFacebook);
 const linkedinPublish = vi.mocked(publishToLinkedIn);
@@ -47,31 +44,6 @@ describe("runScheduler", () => {
     linkedinPublish.mockReset().mockResolvedValue("urn:li:share:1");
     facebookPublish.mockReset().mockResolvedValue("page_1");
     vi.mocked(publishToInstagram).mockReset().mockResolvedValue("ig-media-1");
-    vi.mocked(renewInstagramTokensDaily).mockReset().mockResolvedValue();
-  });
-
-  it("renews the Instagram tokens, and still publishes when that fails", async () => {
-    const { user } = await createUser();
-    await createZernioAccount(user);
-    const post = await createPost(user);
-    vi.mocked(renewInstagramTokensDaily).mockRejectedValue(new Error("Meta down"));
-    vi.spyOn(console, "error").mockImplementationOnce(() => {});
-
-    await runScheduler();
-
-    expect(renewInstagramTokensDaily).toHaveBeenCalled();
-    expect((await reload(post))?.status).toBe("published");
-  });
-
-  it("never waits for the Instagram renewal: a stuck one blocks no later publication", async () => {
-    const { user } = await createUser();
-    await createZernioAccount(user);
-    vi.mocked(renewInstagramTokensDaily).mockReturnValue(new Promise(() => {}));
-
-    expect(await runScheduler()).toMatchObject({ skipped: false });
-    const post = await createPost(user);
-    expect(await runScheduler()).toMatchObject({ processed: 1, skipped: false });
-    expect((await reload(post))?.status).toBe("published");
   });
 
   it("publishes on Instagram directly", async () => {
