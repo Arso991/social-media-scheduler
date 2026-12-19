@@ -1,7 +1,8 @@
-import { useId, useState } from "react";
+import { useId, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { PLATFORMS } from "../assets/assets";
 import { NETWORK_LIMITS } from "../config/networks";
+import NetworkTabs from "./NetworkTabs";
 
 export type VariantValue = { content: string; variants: Record<string, string> };
 
@@ -9,16 +10,19 @@ interface VariantEditorProps extends VariantValue {
   platforms: string[];
   onChange: (next: VariantValue) => void;
   rows?: number;
+  // What else goes with each network, shown in its tab (image, date)
+  extra?: (platform: string) => ReactNode;
+  // Tabs that still need something get a dot
+  flagged?: (platform: string) => boolean;
 }
 
 const TEXTAREA =
   "w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl outline-none resize-y text-sm text-slate-800 leading-relaxed focus:border-brand-300 focus:bg-white transition-colors";
 
 // One text per network, in tabs; with no network chosen, the main text.
-const VariantEditor = ({ platforms, content, variants, onChange, rows = 7 }: VariantEditorProps) => {
+const VariantEditor = ({ platforms, content, variants, onChange, rows = 7, extra, flagged }: VariantEditorProps) => {
   const { t } = useTranslation();
   const id = useId();
-  const [active, setActive] = useState(platforms[0]);
 
   if (platforms.length === 0) {
     return (
@@ -38,47 +42,28 @@ const VariantEditor = ({ platforms, content, variants, onChange, rows = 7 }: Var
     );
   }
 
-  const current = platforms.includes(active) ? active : platforms[0];
-  const network = PLATFORMS.find((p) => p.id === current);
-  const text = variants[current] ?? content;
-
   return (
-    <div>
-      <div role="tablist" aria-label={t("variants.tabs")} className="flex flex-wrap gap-1.5 mb-2">
-        {platforms.map((p) => {
-          const platform = PLATFORMS.find((x) => x.id === p);
-          const selected = p === current;
-          const Icon = platform?.icon;
-          return (
-            <button
-              key={p}
-              type="button"
-              role="tab"
-              id={`${id}-tab-${p}`}
-              aria-selected={selected}
-              aria-controls={`${id}-panel`}
-              onClick={() => setActive(p)}
-              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs transition-colors ${
-                selected ? "bg-brand-50 text-brand-700" : "text-slate-500 hover:bg-slate-100"
-              }`}
-            >
-              {Icon && <Icon className="size-3.5" aria-hidden="true" />}
-              {platform?.name ?? p}
-            </button>
-          );
-        })}
-      </div>
-      <div role="tabpanel" id={`${id}-panel`} aria-labelledby={`${id}-tab-${current}`}>
-        <textarea
-          aria-label={t("variants.label", { network: network?.name ?? current })}
-          rows={rows}
-          className={TEXTAREA}
-          value={text}
-          onChange={(e) => onChange({ content, variants: { ...variants, [current]: e.target.value } })}
-        />
-        <Counter text={text} platform={current} name={network?.name ?? current} />
-      </div>
-    </div>
+    <NetworkTabs platforms={platforms} label={t("variants.tabs")} flagged={flagged}>
+      {(current) => {
+        const network = PLATFORMS.find((p) => p.id === current);
+        const text = variants[current] ?? content;
+        return (
+          <div className="space-y-4">
+            <div>
+              <textarea
+                aria-label={t("variants.label", { network: network?.name ?? current })}
+                rows={rows}
+                className={TEXTAREA}
+                value={text}
+                onChange={(e) => onChange({ content, variants: { ...variants, [current]: e.target.value } })}
+              />
+              <Counter text={text} platform={current} name={network?.name ?? current} />
+            </div>
+            {extra?.(current)}
+          </div>
+        );
+      }}
+    </NetworkTabs>
   );
 };
 

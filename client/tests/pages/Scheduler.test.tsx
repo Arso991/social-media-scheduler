@@ -7,6 +7,10 @@ import api from "../../src/api/axios";
 import { logIn, renderAt } from "../render";
 import type { ScheduleEntry } from "../../src/utils/networkSchedule";
 
+// Each network's date sits in its tab: open it first
+const openTab = (name: string) =>
+  userEvent.click(screen.getByRole("tab", { name: (label) => label.startsWith(name) }));
+
 vi.mock("../../src/api/axios", () => ({
   default: { get: vi.fn(), post: vi.fn(), patch: vi.fn(), delete: vi.fn(), defaults: { headers: { common: {} } } },
 }));
@@ -76,7 +80,8 @@ describe("Write a post, one date per network", () => {
     renderAt("/schedule", routes);
     await fill();
     await userEvent.click(screen.getByRole("radio", { name: "Une date par réseau" }));
-    const facebook = screen.getByRole("group", { name: "Facebook" });
+    await openTab("Facebook");
+    const facebook = screen.getByRole("group", { name: "Quand publier sur Facebook ?" });
     await userEvent.click(within(facebook).getByRole("button", { name: "18:00" }));
     await userEvent.click(screen.getByRole("button", { name: /^Programmer/ }));
 
@@ -94,7 +99,8 @@ describe("Write a post, one date per network", () => {
     await userEvent.click(screen.getByRole("button", { name: "Facebook" }));
     await userEvent.click(screen.getByRole("radio", { name: "Une date par réseau" }));
     for (const name of ["LinkedIn", "Facebook"]) {
-      const line = screen.getByRole("group", { name });
+      await openTab(name);
+      const line = screen.getByRole("group", { name: `Quand publier sur ${name} ?` });
       await userEvent.click(within(line).getByRole("button", { name: "Demain" }));
       await userEvent.click(within(line).getByRole("button", { name: "12:30" }));
     }

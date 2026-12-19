@@ -610,7 +610,8 @@
     "today": "Aujourd'hui",
     "tomorrow": "Demain",
     "monday": "Lundi",
-    "choose": "Choisir",
+    "chooseDate": "Choisir une date",
+    "chooseTime": "Choisir l'heure",
     "period": {
       "morning": "matin",
       "afternoon": "après-midi",
@@ -738,13 +739,18 @@
     "mode": "Quand publier sur chaque réseau",
     "together": "Tous ensemble",
     "perNetwork": "Une date par réseau",
-    "images": "Image par réseau",
+    "tabs": "Réglages par réseau",
     "imagesHint": "La même image part partout. Importez-en une autre pour un réseau si son format ou son public l'exige.",
     "common": "Image commune",
     "own": "Image importée pour ce réseau",
-    "change": "Changer",
     "changeFor": "Changer l'image pour {{network}}",
     "commonFor": "Reprendre l'image commune pour {{network}}",
-    "uploadFailed": "Impossible d'envoyer cette image. Réessayez."
+    "uploadFailed": "Impossible d'envoyer cette image. Réessayez.",
+    "tabMissing": "{{network}} (date à choisir)",
+    "changeShort": "Changer pour {{network}}",
+    "commonShort": "Reprendre l'image commune",
+    "whenFor": "Quand publier sur {{network}} ?",
+    "none": "Pas d'image pour l'instant",
+    "commonVideo": "Vidéo commune"
   }
 }

@@ -36,6 +36,16 @@ describe("VariantEditor", () => {
     expect(onChange).toHaveBeenLastCalledWith({ content: "L", variants: { linkedin: "L", twitter: "T!" } });
   });
 
+  it("keeps what was typed in a tab when going to another and back", async () => {
+    render(<Harness platforms={["linkedin", "twitter"]} initial={{ content: "L", variants: { linkedin: "L", twitter: "T" } }} onChange={() => {}} />);
+
+    await userEvent.type(screen.getByRole("textbox"), " modifié");
+    await userEvent.click(screen.getByRole("tab", { name: /Twitter \/ X/ }));
+    await userEvent.click(screen.getByRole("tab", { name: /LinkedIn/ }));
+
+    expect(screen.getByRole("textbox")).toHaveValue("L modifié");
+  });
+
   it("starts a network without a version from the main text", () => {
     render(<Harness platforms={["facebook"]} initial={{ content: "Principal", variants: {} }} onChange={() => {}} />);
 
@@ -65,5 +75,27 @@ describe("VariantEditor", () => {
     await userEvent.type(screen.getByRole("textbox", { name: "Contenu" }), "B");
 
     expect(onChange).toHaveBeenLastCalledWith({ content: "AB", variants: {} });
+  });
+});
+
+describe("VariantEditor, with what goes with each network", () => {
+  it("shows the extra part of the open tab, and marks the flagged tabs", async () => {
+    render(
+      <VariantEditor
+        platforms={["linkedin", "facebook"]}
+        content="Texte"
+        variants={{}}
+        onChange={() => {}}
+        extra={(p) => <p>Réglages {p}</p>}
+        flagged={(p) => p === "facebook"}
+      />,
+    );
+
+    expect(screen.getByText("Réglages linkedin")).toBeInTheDocument();
+    expect(screen.queryByText("Réglages facebook")).not.toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: /Facebook/ })).toHaveAccessibleName("Facebook (date à choisir)");
+
+    await userEvent.click(screen.getByRole("tab", { name: /Facebook/ }));
+    expect(screen.getByText("Réglages facebook")).toBeInTheDocument();
   });
 });

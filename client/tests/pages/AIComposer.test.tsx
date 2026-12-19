@@ -8,6 +8,10 @@ import api from "../../src/api/axios";
 import { logIn, renderAt } from "../render";
 import type { ScheduleEntry } from "../../src/utils/networkSchedule";
 
+// Each network's date and image sit in its tab: open it first
+const openTab = (dialog: HTMLElement, name: string) =>
+  userEvent.click(within(dialog).getByRole("tab", { name: (label) => label.startsWith(name) }));
+
 vi.mock("../../src/api/axios", () => ({
   default: { get: vi.fn(), post: vi.fn(), patch: vi.fn(), delete: vi.fn(), defaults: { headers: { common: {} } } },
 }));
@@ -233,7 +237,8 @@ describe("AI composer, once a generation is scheduled", () => {
     await userEvent.click(within(dialog).getByRole("button", { name: "LinkedIn" }));
     await userEvent.click(within(dialog).getByRole("button", { name: "Twitter / X" }));
     await userEvent.click(within(dialog).getByRole("radio", { name: "Une date par réseau" }));
-    const twitter = within(dialog).getByRole("group", { name: "Twitter / X" });
+    await openTab(dialog, "Twitter / X");
+    const twitter = within(dialog).getByRole("group", { name: "Quand publier sur Twitter / X ?" });
     await userEvent.type(within(twitter).getByLabelText("Date"), "2026-12-21");
     await userEvent.type(within(twitter).getByLabelText("Heure"), "18:00");
     first.unmount();
@@ -243,11 +248,13 @@ describe("AI composer, once a generation is scheduled", () => {
     await userEvent.click(within(dialog).getByRole("button", { name: "LinkedIn" }));
     await userEvent.click(within(dialog).getByRole("button", { name: "Twitter / X" }));
     expect(within(dialog).getByRole("radio", { name: "Une date par réseau" })).toBeChecked();
-    const again = within(dialog).getByRole("group", { name: "Twitter / X" });
+    await openTab(dialog, "Twitter / X");
+    const again = within(dialog).getByRole("group", { name: "Quand publier sur Twitter / X ?" });
     expect(within(again).getByLabelText("Date")).toHaveValue("2026-12-21");
     expect(within(again).getByLabelText("Heure")).toHaveValue("18:00");
 
-    const linkedin = within(dialog).getByRole("group", { name: "LinkedIn" });
+    await openTab(dialog, "LinkedIn");
+    const linkedin = within(dialog).getByRole("group", { name: "Quand publier sur LinkedIn ?" });
     await userEvent.type(within(linkedin).getByLabelText("Date"), "2026-12-21");
     await userEvent.type(within(linkedin).getByLabelText("Heure"), "09:00");
     await userEvent.click(within(dialog).getByRole("button", { name: "Programmer le post" }));
@@ -274,8 +281,10 @@ describe("AI composer, once a generation is scheduled", () => {
     await userEvent.click(within(dialog).getByRole("button", { name: "LinkedIn" }));
     await userEvent.click(within(dialog).getByRole("button", { name: "Twitter / X" }));
     await userEvent.click(within(dialog).getByRole("radio", { name: "Une date par réseau" }));
+    expect(within(dialog).getByRole("tab", { name: "Twitter / X (date à choisir)" })).toBeInTheDocument();
     for (const name of ["LinkedIn", "Twitter / X"]) {
-      const line = within(dialog).getByRole("group", { name });
+      await openTab(dialog, name);
+      const line = within(dialog).getByRole("group", { name: `Quand publier sur ${name} ?` });
       await userEvent.type(within(line).getByLabelText("Date"), "2026-12-21");
       await userEvent.type(within(line).getByLabelText("Heure"), name === "LinkedIn" ? "09:00" : "18:00");
     }
@@ -525,6 +534,7 @@ describe("AI composer, the image of a generation", () => {
     const dialog = screen.getByRole("dialog", { name: "Programmer la génération" });
     await userEvent.click(within(dialog).getByRole("button", { name: "LinkedIn" }));
     await userEvent.click(within(dialog).getByRole("button", { name: "Twitter / X" }));
+    await openTab(dialog, "Twitter / X");
     await userEvent.upload(
       within(dialog).getByLabelText("Changer l'image pour Twitter / X"),
       new File(["png"], "x.png", { type: "image/png" }),

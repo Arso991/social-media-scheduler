@@ -1,16 +1,18 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { Route } from "react-router-dom";
-import { screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import PostEditModal from "../../src/components/PostEditModal";
 import api from "../../src/api/axios";
 import type { Post } from "../../src/types/types";
 import { logIn, renderAt } from "../render";
+import { toast } from "react-hot-toast";
 import type { ScheduleEntry } from "../../src/utils/networkSchedule";
 
 vi.mock("../../src/api/axios", () => ({
   default: { get: vi.fn(), post: vi.fn(), patch: vi.fn(), delete: vi.fn(), defaults: { headers: { common: {} } } },
 }));
+vi.mock("react-hot-toast", () => ({ toast: { success: vi.fn(), error: vi.fn(), loading: vi.fn() } }));
 
 const tomorrow = new Date(Date.now() + 86_400_000);
 const post = {
@@ -22,6 +24,10 @@ const post = {
   createdAt: new Date().toISOString(),
 } as unknown as Post;
 const STORED = "https://res.cloudinary.com/x/image/upload/v1/ai-generations/a.jpg";
+
+// Each network's date and image sit in its tab: open it first
+const openTab = (name: string) =>
+  userEvent.click(screen.getByRole("tab", { name: (label) => label.startsWith(name) }));
 
 describe("PostEditModal", () => {
   beforeEach(() => {
@@ -252,7 +258,8 @@ describe("PostEditModal, one date per network", () => {
     render(twoNetworks, onSaved);
 
     await userEvent.click(screen.getByRole("radio", { name: "Une date par réseau" }));
-    const facebook = screen.getByRole("group", { name: "Facebook" });
+    await openTab("Facebook");
+    const facebook = screen.getByRole("group", { name: "Quand publier sur Facebook ?" });
     await userEvent.click(within(facebook).getByRole("button", { name: "18:00" }));
     await userEvent.click(screen.getByRole("button", { name: "Enregistrer" }));
 
@@ -282,5 +289,75 @@ describe("PostEditModal, one date per network", () => {
   it("offers to import an image of the user's", () => {
     render(twoNetworks);
     expect(screen.getByLabelText("Importer une image")).toBeInTheDocument();
+  });
+
+  it("gives a network its own image: the post is split and that network's post carries it", async () => {
+    const own = "https://res.cloudinary.com/c/image/upload/v1/social-scheduler/fb.jpg";
+    vi.mocked(api.post).mockImplementation(async (url: string) => ({
+      data:
+        url === "/api/images/upload"
+          ? { mediaUrl: own, mediaType: "image" }
+          : [
+              { ...twoNetworks, platforms: ["linkedin"] },
+              { ...twoNetworks, _id: "p2", platforms: ["facebook"] },
+            ],
+    }));
+    const onSaved = vi.fn();
+    render(twoNetworks, onSaved);
+
+    await openTab("Facebook");
+    await userEvent.upload(screen.getByLabelText("Changer l'image pour Facebook"), new File(["png"], "fb.png", { type: "image/png" }));
+    expect(await screen.findByRole("button", { name: "Reprendre l'image commune pour Facebook" })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Enregistrer" }));
+
+    await waitFor(() => expect(onSaved).toHaveBeenCalled());
+    const split = vi.mocked(api.post).mock.calls.find(([url]) => url === "/api/posts/p1/split")!;
+    expect((split[1] as { schedule: ScheduleEntry[] }).schedule).toEqual([
+      { platform: "linkedin", scheduledFor: expect.any(String) },
+      { platform: "facebook", scheduledFor: expect.any(String), mediaUrl: own },
+    ]);
+  });
+
+  it("forgets the networks' images once saved", async () => {
+    const own = "https://res.cloudinary.com/c/image/upload/v1/social-scheduler/fb.jpg";
+    vi.mocked(api.post).mockImplementation(async (url: string) => ({
+      data: url === "/api/images/upload" ? { mediaUrl: own, mediaType: "image" } : [twoNetworks, { ...twoNetworks, _id: "p2" }],
+    }));
+    const onSaved = vi.fn();
+    render(twoNetworks, onSaved);
+
+    await openTab("Facebook");
+    await userEvent.upload(screen.getByLabelText("Changer l'image pour Facebook"), new File(["png"], "fb.png", { type: "image/png" }));
+    await screen.findByRole("button", { name: "Reprendre l'image commune pour Facebook" });
+    expect(Object.keys(localStorage).some((k) => k.endsWith("post.p1.images"))).toBe(true);
+    await userEvent.click(screen.getByRole("button", { name: "Enregistrer" }));
+
+    await waitFor(() => expect(onSaved).toHaveBeenCalled());
+    expect(Object.keys(localStorage).some((k) => k.includes("post.p1."))).toBe(false);
+  });
+
+  it("refuses to save while a network's date is missing, and marks its tab", async () => {
+    render(twoNetworks);
+
+    await userEvent.click(screen.getByRole("radio", { name: "Une date par réseau" }));
+    await openTab("Facebook");
+    fireEvent.change(within(screen.getByRole("group", { name: "Quand publier sur Facebook ?" })).getByLabelText("Date"), { target: { value: "" } });
+    expect(screen.getByRole("tab", { name: "Facebook (date à choisir)" })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Enregistrer" }));
+
+    expect(toast.error).toHaveBeenCalledWith("Choisissez une date et une heure");
+    expect(api.patch).not.toHaveBeenCalled();
+  });
+
+  it("puts each network's image and date in its text tab when the post has versions", async () => {
+    render({ ...twoNetworks, variants: { linkedin: "Version LinkedIn", facebook: "Version Facebook" } } as unknown as Post);
+
+    await userEvent.click(screen.getByRole("radio", { name: "Une date par réseau" }));
+    await openTab("Facebook");
+    const panel = screen.getByRole("tabpanel");
+    expect(within(panel).getByDisplayValue("Version Facebook")).toBeInTheDocument();
+    expect(within(panel).getByLabelText("Changer l'image pour Facebook")).toBeInTheDocument();
+    expect(within(panel).getByRole("group", { name: "Quand publier sur Facebook ?" })).toBeInTheDocument();
+    expect(screen.getAllByRole("tablist")).toHaveLength(1);
   });
 });
