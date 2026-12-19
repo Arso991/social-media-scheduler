@@ -5,6 +5,7 @@ import {
   exchangeFacebookCode,
   getFacebookAuthUrl,
   getFacebookPostStats,
+  grantedFacebookPermissions,
   listFacebookPages,
   publishToFacebook,
   verifyFacebookState,
@@ -105,6 +106,7 @@ describe("publishToFacebook", () => {
     expect(id).toBe("page-1_42");
     expect(mockedAxios.post).toHaveBeenCalledWith(`${GRAPH}/page-1/feed`, null, {
       params: { message: "Bonjour (tous)", access_token: "page-token" },
+      timeout: 15_000,
     });
   });
 
@@ -124,6 +126,7 @@ describe("publishToFacebook", () => {
         caption: "Nouveauté",
         access_token: "page-token",
       },
+      timeout: 15_000,
     });
   });
 
@@ -134,6 +137,7 @@ describe("publishToFacebook", () => {
 
     expect(mockedAxios.post).toHaveBeenCalledWith(`${GRAPH}/page-1/feed`, null, {
       params: { message: "Version Facebook", access_token: "page-token" },
+      timeout: 15_000,
     });
   });
 
@@ -188,7 +192,7 @@ describe("getFacebookPostStats", () => {
     });
     expect(mockedAxios.get.mock.calls[1]).toEqual([
       `${GRAPH}/page-1_42/insights`,
-      { params: { metric: "post_media_view", access_token: "page-token" } },
+      { params: { metric: "post_media_view", access_token: "page-token" }, timeout: 15_000 },
     ]);
   });
 
@@ -226,5 +230,23 @@ describe("getFacebookPostStats", () => {
     mockedAxios.get.mockRejectedValueOnce(graphError(190));
 
     await expect(getFacebookPostStats(page, "p")).rejects.toBeInstanceOf(FacebookAuthError);
+  });
+});
+
+describe("waiting for Meta", () => {
+  it("never waits more than 15 seconds for any Facebook call", async () => {
+    mockedAxios.get.mockResolvedValue({ data: { access_token: "t", data: [] } });
+    mockedAxios.post.mockResolvedValue({ data: { id: "page-1_1" } });
+
+    await exchangeFacebookCode("c");
+    await listFacebookPages("user-token");
+    await grantedFacebookPermissions("user-token");
+    await publishToFacebook(page, { content: "Texte", platforms: ["facebook"] });
+    await publishToFacebook(page, { content: "Texte", platforms: ["facebook"], mediaUrl: "https://x/i.jpg", mediaType: "image" });
+    await getFacebookPostStats(page, "page-1_1");
+
+    const calls = [...mockedAxios.get.mock.calls, ...mockedAxios.post.mock.calls];
+    expect(calls.length).toBeGreaterThanOrEqual(8);
+    for (const call of calls) expect(call[call.length - 1]).toMatchObject({ timeout: 15_000 });
   });
 });

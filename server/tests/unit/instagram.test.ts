@@ -72,6 +72,7 @@ describe("Instagram OAuth (Unified Login)", () => {
         redirect_uri: "http://api.test/api/oauth/instagram/callback",
         code: "the-code",
       },
+      timeout: 15_000,
     });
 
     mockedAxios.get.mockResolvedValueOnce({ data: { access_token: "t", expires_in: 3600 } });
@@ -138,16 +139,16 @@ describe("publishToInstagram", () => {
     expect(mockedAxios.post.mock.calls[0]).toEqual([
       `${GRAPH}/ig-1/media`,
       null,
-      { params: { image_url: instagramImageUrl(IMAGE), caption: "Nouveauté #wax", access_token: "ig-token" } },
+      { params: { image_url: instagramImageUrl(IMAGE), caption: "Nouveauté #wax", access_token: "ig-token" }, timeout: 15_000 },
     ]);
     expect(mockedAxios.get.mock.calls[0]).toEqual([
       `${GRAPH}/container-1`,
-      { params: { fields: "status_code", access_token: "ig-token" } },
+      { params: { fields: "status_code", access_token: "ig-token" }, timeout: 15_000 },
     ]);
     expect(mockedAxios.post.mock.calls[1]).toEqual([
       `${GRAPH}/ig-1/media_publish`,
       null,
-      { params: { creation_id: "container-1", access_token: "ig-token" } },
+      { params: { creation_id: "container-1", access_token: "ig-token" }, timeout: 15_000 },
     ]);
   });
 
@@ -226,11 +227,11 @@ describe("getInstagramMediaStats", () => {
     expect(stats).toEqual({ views: 900, reactions: 30, comments: 4, shares: 5, saves: 7 });
     expect(mockedAxios.get.mock.calls[0]).toEqual([
       `${GRAPH}/media-9`,
-      { params: { fields: "like_count,comments_count", access_token: "ig-token" } },
+      { params: { fields: "like_count,comments_count", access_token: "ig-token" }, timeout: 15_000 },
     ]);
     expect(mockedAxios.get.mock.calls[1]).toEqual([
       `${GRAPH}/media-9/insights`,
-      { params: { metric: "views,shares,saved", access_token: "ig-token" } },
+      { params: { metric: "views,shares,saved", access_token: "ig-token" }, timeout: 15_000 },
     ]);
   });
 
@@ -256,5 +257,25 @@ describe("getInstagramMediaStats", () => {
     mockedAxios.get.mockRejectedValueOnce(graphError(190));
 
     await expect(getInstagramMediaStats(account(), "m")).rejects.toBeInstanceOf(InstagramAuthError);
+  });
+});
+
+describe("waiting for Meta", () => {
+  it("never waits more than 15 seconds for any Instagram call", async () => {
+    mockedAxios.get.mockImplementation(async (url: string) => ({
+      data: url.endsWith("assigned_instagram_accounts")
+        ? { data: [{ id: "1789", username: "a" }] }
+        : { access_token: "t", status_code: "FINISHED", like_count: 1, comments_count: 0, data: [] },
+    }));
+    mockedAxios.post.mockResolvedValue({ data: { id: "container-1" } });
+
+    await exchangeInstagramCode("c");
+    await getInstagramProfile("t");
+    await publishToInstagram(account(), { content: "Texte", platforms: ["instagram"], mediaUrl: IMAGE, mediaType: "image" }, { pollMs: 0 });
+    await getInstagramMediaStats(account(), "media-1");
+
+    const calls = [...mockedAxios.get.mock.calls, ...mockedAxios.post.mock.calls];
+    expect(calls.length).toBeGreaterThanOrEqual(7);
+    for (const call of calls) expect(call[call.length - 1]).toMatchObject({ timeout: 15_000 });
   });
 });

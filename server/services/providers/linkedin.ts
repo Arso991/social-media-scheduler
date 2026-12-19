@@ -1,7 +1,7 @@
 import axios from "axios";
 import jwt from "jsonwebtoken";
 import { decryptToken } from "../../utils/tokenCrypto.js";
-import { ProviderAuthError } from "./errors.js";
+import { PROVIDER_TIMEOUT_MS, ProviderAuthError, UPLOAD_TIMEOUT_MS } from "./errors.js";
 import { textFor } from "../variants.js";
 
 // Direct LinkedIn integration for personal profiles, using the self-serve
@@ -63,7 +63,7 @@ export const exchangeLinkedInCode = async (code: string) => {
       client_id: process.env.LINKEDIN_CLIENT_ID!,
       client_secret: process.env.LINKEDIN_CLIENT_SECRET!,
     }),
-    { headers: { "Content-Type": "application/x-www-form-urlencoded" } },
+    { headers: { "Content-Type": "application/x-www-form-urlencoded" }, timeout: PROVIDER_TIMEOUT_MS },
   );
   return {
     accessToken: data.access_token as string,
@@ -74,6 +74,7 @@ export const exchangeLinkedInCode = async (code: string) => {
 export const getLinkedInProfile = async (accessToken: string) => {
   const { data } = await axios.get(`${API_URL}/v2/userinfo`, {
     headers: { Authorization: `Bearer ${accessToken}` },
+    timeout: PROVIDER_TIMEOUT_MS,
   });
   return {
     id: data.sub as string,
@@ -102,17 +103,18 @@ const uploadImage = async (
   const init = await axios.post(
     `${API_URL}/rest/images?action=initializeUpload`,
     { initializeUploadRequest: { owner } },
-    { headers: restHeaders(accessToken) },
+    { headers: restHeaders(accessToken), timeout: PROVIDER_TIMEOUT_MS },
   );
   const { uploadUrl, image } = init.data.value;
 
-  const file = await axios.get(mediaUrl, { responseType: "arraybuffer" });
+  const file = await axios.get(mediaUrl, { responseType: "arraybuffer", timeout: UPLOAD_TIMEOUT_MS });
   await axios.put(uploadUrl, file.data, {
     headers: {
       Authorization: `Bearer ${accessToken}`,
       "Content-Type": "application/octet-stream",
     },
     maxBodyLength: Infinity,
+    timeout: UPLOAD_TIMEOUT_MS,
   });
   return image as string;
 };
@@ -149,7 +151,7 @@ export const publishToLinkedIn = async (account: any, post: any) => {
         isReshareDisabledByAuthor: false,
         ...(image ? { content: { media: { id: image } } } : {}),
       },
-      { headers: restHeaders(accessToken) },
+      { headers: restHeaders(accessToken), timeout: PROVIDER_TIMEOUT_MS },
     );
     return res.headers["x-restli-id"] as string;
   } catch (err: any) {
